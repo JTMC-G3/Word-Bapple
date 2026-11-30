@@ -65,8 +65,8 @@ p { margin: 0; line-height: 1.5; }
 .small-note { font-size: .85rem; color: var(--foam-dim); }
 
 /* home */
-.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-@media (max-width: 420px) { .modes { grid-template-columns: 1fr; } }
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+@media (max-width: 520px) { .modes { grid-template-columns: 1fr; } }
 .mode-card {
   text-align: left; cursor: pointer; border-radius: 20px; padding: 18px; border: 2px solid rgba(233,251,255,.15);
   background: rgba(233,251,255,.06); color: var(--foam); display: flex; flex-direction: column; gap: 6px; font: inherit;
@@ -117,6 +117,13 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 .btn.small { font-size: 1rem; padding: 10px 16px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > .btn { flex: 1; }
+
+/* records */
+.records { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.rec { background: rgba(233,251,255,.06); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rec b { font-family: var(--display); font-weight: 400; font-size: 1.4rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rec span { font-size: .8rem; color: var(--foam-dim); }
+.bot-tag { font-size: .65rem; font-weight: 800; border: 1.5px solid currentColor; border-radius: 999px; padding: 0 6px; margin-left: 4px; opacity: .7; }
 
 /* lobby */
 .code-big { font-family: var(--display); font-size: clamp(2.6rem, 14vw, 3.6rem); letter-spacing: .18em; color: var(--sun); line-height: 1; text-align: center; }
@@ -212,6 +219,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <h2>Name a word. Beat the clock. Don't pop.</h2>
       <p class="muted">Go around the circle naming words that start with the letter in the bubble. Freeze up and you're out, and the letter moves on. Last player standing wins.</p>
       <div class="modes">
+        <button class="mode-card" id="pickSolo" type="button">
+          <strong>Single player</strong>
+          <span class="muted">Take on bots, or see how long you survive alone.</span>
+        </button>
         <button class="mode-card" id="pickLocal" type="button">
           <strong>Same room</strong>
           <span class="muted">Pass one phone or laptop around the circle.</span>
@@ -269,6 +280,60 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     <label class="toggle"><input type="checkbox" id="speedUp"> Clock gets faster every word</label>
     <label class="toggle"><input type="checkbox" id="skipHard"> Skip tough letters (Q, X, Z)</label>
     <button class="btn" id="startBtn" type="button">Start the game</button>
+  </section>
+
+  <!-- SINGLE PLAYER -->
+  <section id="solo" class="stack" hidden>
+    <div class="panel">
+      <h2>Single player</h2>
+      <div class="seg" id="soloKindSeg" role="group" aria-label="Game type">
+        <button type="button" data-v="bots">Vs bots</button>
+        <button type="button" data-v="survival">Survival</button>
+      </div>
+      <div id="botOpts" class="stack" style="gap:14px">
+        <div class="opts">
+          <div class="opt">
+            <span class="label">Bots</span>
+            <div class="seg" id="botCountSeg" role="group" aria-label="Number of bots">
+              <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button>
+            </div>
+          </div>
+          <div class="opt">
+            <span class="label">Difficulty</span>
+            <div class="seg" id="botDiffSeg" role="group" aria-label="Bot difficulty">
+              <button type="button" data-v="easy">Easy</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="hard">Hard</button>
+            </div>
+          </div>
+        </div>
+        <p class="small-note" id="diffNote"></p>
+      </div>
+      <p class="small-note" id="survivalNote" hidden>No opponents. Name as many words as you can. The letter moves on every 3 words, and the clock gets faster with every word.</p>
+      <div class="opts">
+        <div class="opt">
+          <span class="label">Seconds per turn</span>
+          <div class="seg" id="soloTimeSeg" role="group" aria-label="Seconds per turn">
+            <button type="button" data-v="5">5</button><button type="button" data-v="8">8</button><button type="button" data-v="12">12</button><button type="button" data-v="20">20</button>
+          </div>
+        </div>
+        <label class="opt" for="soloStartLetter"><span class="label">Start on letter</span>
+          <select class="field" id="soloStartLetter"></select>
+        </label>
+      </div>
+      <label class="toggle"><input type="checkbox" id="soloEveryWord"> Random new letter after every word</label>
+      <label class="toggle" id="soloSpeedRow"><input type="checkbox" id="soloSpeedUp"> Clock gets faster every word</label>
+      <label class="toggle"><input type="checkbox" id="soloSkipHard"> Skip tough letters (Q, X, Z)</label>
+      <label class="toggle"><input type="checkbox" id="soloAutoFix"> Autocorrect small typos</label>
+      <p class="msg" id="soloMsg" role="status" aria-live="polite"></p>
+      <button class="btn" id="soloStartBtn" type="button">Start</button>
+    </div>
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span class="label">Your personal bests</span>
+        <button class="icon-btn" id="resetRecords" type="button">Reset</button>
+      </div>
+      <div class="records" id="records"></div>
+      <p class="small-note">Saved on this device only.</p>
+    </div>
   </section>
 
   <!-- ONLINE: JOIN -->
@@ -390,7 +455,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
   <!-- WIN -->
   <section id="win" class="panel center winner" hidden>
-    <span class="label">Last one floating</span>
+    <span class="label" id="winLabel">Last one floating</span>
     <p class="big-out" id="winText"><em>Nia</em> wins!</p>
     <p class="muted" id="winStats"></p>
     <div class="row">
@@ -405,7 +470,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   const COLORS = ["#ffd23f", "#ff6f61", "#3ddc97", "#7cc6ff", "#c792ea", "#ff9f43", "#f78fb3", "#a3e635"];
   const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const $ = id => document.getElementById(id);
-  const screens = ["home", "setup", "onJoin", "lobby", "intro", "play", "out", "win"];
+  const screens = ["home", "setup", "solo", "onJoin", "lobby", "intro", "play", "out", "win"];
   const show = s => screens.forEach(id => { $(id).hidden = id !== s; });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const store = {
@@ -522,7 +587,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   function popLetter(el, l) { el.textContent = l; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop"); }
   function renderRoster(players, turn, meId) {
     $("roster").innerHTML = players.map((p, i) =>
-      `<span class="chip ${i === turn ? "turn" : ""} ${p.alive ? "" : "out"} ${p.connected === false && p.alive ? "away" : ""}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${meId && p.id === meId ? '<span class="you">you</span>' : ""}</span>`).join("");
+      `<span class="chip ${i === turn ? "turn" : ""} ${p.alive ? "" : "out"} ${p.connected === false && p.alive ? "away" : ""}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}${meId && p.id === meId ? '<span class="you">you</span>' : ""}${p.bot ? '<span class="bot-tag">bot</span>' : ""}</span>`).join("");
   }
   function fillWords(el, used, colorOf, nameOf) {
     if (!used.length) { el.innerHTML = `<span class="muted">No words yet. Be quick!</span>`; return; }
@@ -546,20 +611,23 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     $("nextBtn").disabled = !canNext;
     show("out");
   }
-  function showWin(html, stats, againLabel) {
+  function showWin(html, stats, againLabel, opts = {}) {
+    $("winLabel").textContent = opts.label || "Last one floating";
     $("winText").innerHTML = html;
     $("winStats").textContent = stats;
     $("againBtn").hidden = !againLabel;
     if (againLabel) $("againBtn").textContent = againLabel;
-    show("win"); sfx.win(); confetti();
+    show("win");
+    if (opts.lost) sfx.out(); else { sfx.win(); confetti(); }
   }
   function goHome() {
-    if (G) { clearInterval(G.timer); G = null; }
+    if (G) { clearInterval(G.timer); clearInterval(G.introTimer); clearBot(); G = null; }
     if (mode === "online") Online.leave();
     mode = null; show("home");
   }
   $("logo").onclick = goHome;
   $("pickLocal").onclick = () => { mode = "local"; show("setup"); };
+  $("pickSolo").onclick = () => { mode = "local"; Solo.open(); };
   $("pickOnline").onclick = () => { mode = "online"; Online.open(); };
 
   function bindSeg(id, get, set) {
@@ -572,7 +640,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
   // buttons used by both modes
   $("nextBtn").onclick = () => { if (mode === "local") startRound(); };
-  $("againBtn").onclick = () => { if (mode === "local") newGame(); else Online.act({ type: "again" }); };
+  $("againBtn").onclick = () => { if (mode === "local") lastStart(); else Online.act({ type: "again" }); };
   $("editBtn").onclick = goHome;
   $("stuckBtn").onclick = () => { if (mode === "local") eliminate(G.turn, "Couldn't think of one."); else Online.act({ type: "stuck" }); };
   $("typeForm").onsubmit = e => { e.preventDefault(); if (mode === "local") localSubmit(); else Online.submit(); };
@@ -620,66 +688,101 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   const randomOtherIdx = () => { const n = letterList(G.skipHard).length; return (G.letterIdx % n + 1 + Math.floor(Math.random() * (n - 1))) % n; };
   const localColor = u => G.players[u.p].color, localName = u => G.players[u.p].name;
 
-  function newGame() {
-    const clean = names.map(n => n.trim()).map((n, i) => n || `Player ${i + 1}`);
-    G = {
-      players: clean.map((name, i) => ({ name, color: COLORS[i % COLORS.length], alive: true, words: 0 })),
-      letterIdx: startIndex(settings), round: 1, turn: 0, used: [], last: null, totalWords: 0, seq: 0,
-      everyWord: settings.everyWord, said: new Set(),
-      autocorrect: settings.autocorrect,
-      timer: null, deadline: 0, turnLen: settings.time, skipHard: settings.skipHard,
-      useDict: settings.dict && settings.mode === "type" && SERVER
-    };
+  // kind: "pass" (same room), "bots" or "survival" (single player). cfg: the settings for this game.
+  let lastStart = () => {};
+  function startGame(kind, cfg, players, extra = {}) {
+    clearBot();
+    G = Object.assign({
+      kind, cfg, players: players.map((p, i) => Object.assign({ color: COLORS[i % COLORS.length], alive: true, words: 0 }, p)),
+      letterIdx: startIndex(cfg), round: 1, turn: 0, used: [], last: null, totalWords: 0, seq: 0,
+      everyWord: cfg.everyWord, said: new Set(), autocorrect: cfg.autocorrect,
+      timer: null, deadline: 0, turnLen: cfg.time, skipHard: cfg.skipHard,
+      useDict: cfg.dict !== false && cfg.mode !== "say" && SERVER,
+      letterWords: 0, lettersSeen: 1, botT: []
+    }, extra);
     startRound();
   }
+  function newGame() {
+    const clean = names.map(n => n.trim()).map((n, i) => n || `Player ${i + 1}`);
+    lastStart = newGame;
+    startGame("pass", Object.assign({}, settings), clean.map(name => ({ name })));
+  }
+  const solo = () => G && G.kind !== "pass";
+  const isBotTurn = () => G && G.players[G.turn].bot;
   function startRound() {
-    G.used = []; G.last = null; G.turnLen = settings.time;
-    $("introLabel").textContent = `Round ${G.round}`;
+    G.used = []; G.last = null; G.turnLen = G.cfg.time;
+    $("introLabel").textContent = G.kind === "survival" ? "Survival" : `Round ${G.round}`;
     popLetter($("introLetter"), L());
-    $("introText").innerHTML = `<span style="color:${G.players[G.turn].color}">${esc(G.players[G.turn].name)}</span> starts`;
-    $("introHint").textContent = "Pass the device to them. The clock starts when they tap Go.";
-    $("goBtn").hidden = false;
+    const starter = G.players[G.turn];
+    $("introText").innerHTML = G.kind === "survival" ? "Survive!"
+      : starter.bot ? `<span style="color:${starter.color}">${esc(starter.name)}</span> starts`
+      : `<span style="color:${starter.color}">${esc(starter.name)}</span> ${G.kind === "bots" ? "start" : "starts"}`;
     show("intro");
+    if (!solo()) {
+      $("introHint").textContent = "Pass the device to them. The clock starts when they tap Go.";
+      $("goBtn").hidden = false;
+      return;
+    }
+    // single player: short countdown, no Go button
+    $("goBtn").hidden = true;
+    let n = 3;
+    $("introHint").textContent = `Starting in ${n}…`;
+    clearInterval(G.introTimer);
+    G.introTimer = setInterval(() => {
+      if (--n > 0) { $("introHint").textContent = `Starting in ${n}…`; return; }
+      clearInterval(G.introTimer); sfx.go(); beginPlay();
+    }, 1000);
   }
   $("goBtn").onclick = () => { if (mode !== "local") return; sfx.go(); beginPlay(); };
 
   function beginPlay() {
     show("play");
-    $("typeForm").hidden = settings.mode !== "type";
-    $("sayBox").hidden = settings.mode !== "say";
-    $("turnActions").hidden = false; $("challengeBtn").hidden = false;
+    $("typeForm").hidden = G.cfg.mode === "say";
+    $("sayBox").hidden = G.cfg.mode !== "say";
+    $("turnActions").hidden = false; $("challengeBtn").hidden = solo();
     popLetter($("letter"), L());
-    $("wordsLabel").textContent = G.everyWord ? "Words this round" : `Words on ${L()}`;
+    updateWordsLabel();
     fillWords($("wordList"), G.used, localColor, localName);
     hideConfirm(); setMsg("");
     startTurn();
   }
+  function updateWordsLabel() {
+    $("wordsLabel").textContent = G.kind === "survival" ? "Your words" : G.everyWord ? "Words this round" : `Words on ${L()}`;
+  }
   function startTurn() {
     G.seq++;
+    clearBot();
+    const cur = G.players[G.turn], bot = !!cur.bot;
     renderRoster(G.players, G.turn);
-    $("turnLabel").textContent = "Your turn";
-    $("turnName").textContent = G.players[G.turn].name;
-    $("turnName").style.color = G.players[G.turn].color;
+    $("turnLabel").textContent = bot ? "Their turn" : "Your turn";
+    $("turnName").textContent = cur.name;
+    $("turnName").style.color = cur.color;
+    $("turnActions").hidden = bot;
     $("challengeBtn").disabled = !G.last;
     $("challengeBtn").textContent = G.last ? (G.last.word ? `Challenge "${G.last.word}"` : `Challenge ${G.players[G.last.p].name}`) : "Challenge";
     const inp = $("wordInput"); inp.value = ""; inp.classList.remove("bad"); inp.disabled = false; $("goWord").disabled = false;
-    inp.placeholder = `A word starting with ${L()}`;
-    inp.classList.remove("warn"); $("goWord").disabled = true; liveMsgShown = false;
-    if (settings.mode === "type") inp.focus({ preventScroll: true });
+    inp.placeholder = bot ? `${cur.name} is thinking…` : `A word starting with ${L()}`;
+    inp.classList.remove("warn", "live"); $("goWord").disabled = true; liveMsgShown = false;
+    inp.disabled = bot;
+    if (G.cfg.mode !== "say" && !bot) inp.focus({ preventScroll: true });
     G.deadline = performance.now() + G.turnLen * 1000; G.lastTick = null; G.paused = null;
     clearInterval(G.timer); G.timer = setInterval(tick, 50); tick();
+    if (bot) Solo.botTurn();
   }
   function tick() {
     const left = G.deadline - performance.now();
     drawClock(left, G.turnLen * 1000);
     const s = Math.ceil(left / 1000);
-    if (s <= 3 && s > 0 && s !== G.lastTick) { G.lastTick = s; sfx.tick(); }
-    if (left <= 0) eliminate(G.turn, "Time ran out.");
+    if (s <= 3 && s > 0 && s !== G.lastTick && !isBotTurn()) { G.lastTick = s; sfx.tick(); }
+    if (left <= 0) eliminate(G.turn, isBotTurn() ? "Froze up!" : "Time ran out.");
   }
   function passTurn() {
     G.totalWords++; G.players[G.turn].words++;
-    if (settings.speedUp) G.turnLen = Math.max(3, +(G.turnLen - .4).toFixed(1));
-    if (G.everyWord) { G.letterIdx = randomOtherIdx(); popLetter($("letter"), L()); }
+    if (G.cfg.speedUp) G.turnLen = Math.max(3, +(G.turnLen - .4).toFixed(1));
+    if (G.everyWord) { G.letterIdx = randomOtherIdx(); G.lettersSeen++; popLetter($("letter"), L()); }
+    else if (G.kind === "survival" && ++G.letterWords >= 3) { // survival: new letter every 3 words
+      G.letterWords = 0; G.letterIdx++; G.lettersSeen++; popLetter($("letter"), L());
+    }
     G.turn = nextAliveIn(G.players, G.turn);
     hideConfirm(); startTurn();
   }
@@ -687,7 +790,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     G.used.push({ word: w, p: G.turn });
     G.said.add(w);
     G.last = { word: w, p: G.turn, idx: G.used.length - 1 };
-    sfx.pop(); setMsg(typed && typed !== w ? `Autocorrected: "${typed}" → "${w}"` : `Nice! "${w}"`, true);
+    const by = G.players[G.turn];
+    if (!by.bot && solo()) Solo.noteWord(w);
+    sfx.pop();
+    setMsg(by.bot ? `${by.name}: "${w}"` : typed && typed !== w ? `Autocorrected: "${typed}" → "${w}"` : `Nice! "${w}"`, true);
     fillWords($("wordList"), G.used, localColor, localName);
     passTurn();
   }
@@ -736,8 +842,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     eliminate(last.p, last.word ? `The group rejected "${last.word}".` : "The group rejected their word.");
   };
   function eliminate(i, reason) {
-    clearInterval(G.timer); hideConfirm(); G.seq++;
-    G.players[i].alive = false; sfx.out();
+    clearInterval(G.timer); clearBot(); hideConfirm(); G.seq++;
+    G.players[i].alive = false;
+    if (solo() && Solo.handleOut(i, reason)) return; // single player ends here when you're out or win
+    sfx.out();
     try { navigator.vibrate && navigator.vibrate(200); } catch {}
     const left = G.players.filter(p => p.alive);
     if (left.length <= 1) {
@@ -754,9 +862,177 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   }
   $("startBtn").onclick = newGame;
   $("wordInput").addEventListener("input", () => {
-    if (mode === "local" && G) showLive($("wordInput").value, L(), G.used, G.said, true);
+    if (mode === "local" && G && !isBotTurn()) showLive($("wordInput").value, L(), G.used, G.said, true);
     else if (mode === "online") Online.onType();
   });
+
+  function clearBot() { if (G && G.botT) { G.botT.forEach(clearTimeout); G.botT = []; } }
+
+  /* ================= SINGLE PLAYER ================= */
+  const Solo = (() => {
+    const BOT_NAMES = ["Bubbles", "Finn", "Coral", "Pebble", "Kelp", "Squidge", "Barna", "Nemo-ish"];
+    // think: share of the clock a bot spends before answering. freeze: chance to blank, growing as a letter fills up.
+    const DIFF = {
+      easy:   { think: [.45, .9], freeze: .08, pressure: .025, len: [3, 6],  note: "Easy bots answer slowly, stick to short words and freeze up fairly often." },
+      medium: { think: [.3, .7],  freeze: .04, pressure: .012, len: [4, 8],  note: "Medium bots answer at a steady pace and freeze now and then." },
+      hard:   { think: [.12, .45], freeze: .015, pressure: .005, len: [4, 11], note: "Hard bots answer fast, know long words and rarely freeze." }
+    };
+    const scfg = Object.assign({ kind: "bots", bots: 3, diff: "medium", time: 8, startLetter: "A", everyWord: false, speedUp: true, skipHard: false, autocorrect: true }, store.get("wb-solo", {}));
+    const save = () => store.set("wb-solo", scfg);
+    const blankRecords = () => ({ played: { easy: 0, medium: 0, hard: 0 }, wins: { easy: 0, medium: 0, hard: 0 }, streak: { easy: 0, medium: 0, hard: 0 }, bestStreak: { easy: 0, medium: 0, hard: 0 }, survivalWords: 0, survivalLetters: 0, longestWord: "", mostWords: 0 });
+    let R = Object.assign(blankRecords(), store.get("wb-records", {}));
+    const saveR = () => store.set("wb-records", R);
+
+    /* --- word list for bots (served by the game server) --- */
+    let byLetter = null, listState = "idle";
+    function loadWords() {
+      if (listState !== "idle") return;
+      listState = "loading";
+      fetch("words.txt").then(r => r.ok ? r.text() : Promise.reject()).then(t => {
+        byLetter = {};
+        for (const w of t.split("\n")) if (w) (byLetter[w[0]] = byLetter[w[0]] || []).push(w);
+        listState = "ready"; syncStart();
+      }).catch(() => { listState = "failed"; syncStart(); });
+    }
+    function pickWord(letter, diff) {
+      const list = byLetter && byLetter[letter.toLowerCase()];
+      if (!list) return null;
+      const [lo, hi] = DIFF[diff].len;
+      for (let tries = 0; tries < 400; tries++) {
+        const w = list[Math.floor(Math.random() * list.length)];
+        if (w.length >= lo && w.length <= hi && !G.said.has(w)) return w;
+      }
+      return null;
+    }
+
+    /* --- setup screen --- */
+    function syncKind() {
+      const bots = scfg.kind === "bots";
+      $("botOpts").hidden = !bots; $("survivalNote").hidden = bots;
+      $("soloSpeedRow").hidden = !bots;
+      $("diffNote").textContent = DIFF[scfg.diff].note;
+      syncStart();
+    }
+    function syncStart() {
+      const needList = scfg.kind === "bots";
+      const blocked = needList && listState === "failed";
+      $("soloStartBtn").disabled = needList && listState !== "ready";
+      $("soloStartBtn").textContent = needList && listState === "loading" ? "Loading bots…" : scfg.kind === "bots" ? `Play ${scfg.bots} ${scfg.diff} ${scfg.bots === 1 ? "bot" : "bots"}` : "Start survival";
+      $("soloMsg").textContent = blocked ? "Bots need the game server's word list. Start it with: node server.js" : !SERVER ? "No game server, so your words won't be dictionary-checked." : "";
+      $("soloAutoFix").disabled = !SERVER;
+    }
+    bindSeg("soloKindSeg", () => scfg.kind, v => { scfg.kind = v; save(); syncKind(); });
+    bindSeg("botCountSeg", () => scfg.bots, v => { scfg.bots = +v; save(); syncStart(); });
+    bindSeg("botDiffSeg", () => scfg.diff, v => { scfg.diff = v; save(); syncKind(); });
+    bindSeg("soloTimeSeg", () => scfg.time, v => { scfg.time = +v; save(); });
+    fillLetterSelect($("soloStartLetter"));
+    $("soloStartLetter").value = scfg.startLetter;
+    $("soloStartLetter").onchange = e => { scfg.startLetter = e.target.value; save(); };
+    for (const [id, key] of [["soloEveryWord", "everyWord"], ["soloSpeedUp", "speedUp"], ["soloSkipHard", "skipHard"], ["soloAutoFix", "autocorrect"]]) {
+      $(id).checked = scfg[key];
+      $(id).onchange = e => { scfg[key] = e.target.checked; save(); };
+    }
+
+    function renderRecords() {
+      const d = ["easy", "medium", "hard"];
+      const cells = d.map(k => [`${R.wins[k]} / ${R.played[k]}`, `${k[0].toUpperCase() + k.slice(1)} wins / games${R.bestStreak[k] ? ` · best streak ${R.bestStreak[k]}` : ""}`]);
+      cells.push([R.survivalWords, `Survival best (words)${R.survivalLetters ? ` · ${R.survivalLetters} letters` : ""}`]);
+      cells.push([R.longestWord || "–", R.longestWord ? `Longest word (${R.longestWord.length} letters)` : "Longest word"]);
+      cells.push([R.mostWords, "Most words in one bot game"]);
+      $("records").innerHTML = cells.map(([v, l]) => `<div class="rec"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+    }
+    let resetArmed = false;
+    $("resetRecords").onclick = () => {
+      if (!resetArmed) { resetArmed = true; $("resetRecords").textContent = "Tap again to reset"; setTimeout(() => { resetArmed = false; $("resetRecords").textContent = "Reset"; }, 3000); return; }
+      R = blankRecords(); saveR(); renderRecords(); resetArmed = false; $("resetRecords").textContent = "Reset";
+    };
+
+    function open() {
+      show("solo"); loadWords(); syncKind(); renderRecords();
+      serverReady.then(syncStart);
+    }
+
+    function start() {
+      const cfg = { time: scfg.time, startLetter: scfg.startLetter, everyWord: scfg.everyWord, skipHard: scfg.skipHard,
+                    autocorrect: scfg.autocorrect, mode: "type", dict: true, speedUp: scfg.kind === "survival" ? true : scfg.speedUp };
+      const me = { name: "You", human: true };
+      lastStart = start;
+      if (scfg.kind === "survival") return startGame("survival", cfg, [me], { myWords: 0 });
+      const names = BOT_NAMES.slice().sort(() => Math.random() - .5).slice(0, scfg.bots);
+      const players = [me].concat(names.map(n => ({ name: n, bot: true })));
+      startGame("bots", cfg, players, { diff: scfg.diff, myWords: 0 });
+    }
+    $("soloStartBtn").onclick = start;
+
+    /* --- bots in play --- */
+    function botTurn() {
+      const d = DIFF[G.diff], seq = G.seq, total = G.turnLen * 1000;
+      const freeze = d.freeze + d.pressure * G.used.length;
+      if (Math.random() < freeze) return; // blanks: the clock will run out
+      const word = pickWord(L(), G.diff);
+      if (!word) return;
+      const think = total * (d.think[0] + Math.random() * (d.think[1] - d.think[0]));
+      const typeMs = Math.min(900, word.length * 90);
+      const startTyping = Math.max(150, think - typeMs);
+      const inp = $("wordInput");
+      for (let k = 1; k <= word.length; k++) {
+        G.botT.push(setTimeout(() => {
+          if (!G || G.seq !== seq) return;
+          inp.value = word.slice(0, k); inp.classList.add("live");
+        }, startTyping + (typeMs * k) / word.length));
+      }
+      G.botT.push(setTimeout(() => {
+        if (!G || G.seq !== seq) return;
+        if (G.said.has(word)) return; // someone took it meanwhile; the bot freezes
+        acceptWord(word);
+      }, startTyping + typeMs + 120));
+    }
+
+    function noteWord(w) {
+      G.myWords++;
+      if (w.length > (R.longestWord || "").length) { R.longestWord = w; saveR(); }
+    }
+
+    // Returns true when the single-player game is over.
+    function handleOut(i, reason) {
+      const p = G.players[i];
+      if (G.kind === "survival") {
+        const words = G.myWords, letters = G.lettersSeen;
+        const best = words > R.survivalWords;
+        if (best) { R.survivalWords = words; R.survivalLetters = letters; saveR(); }
+        showWin(`<em>${words}</em> ${words === 1 ? "word" : "words"}!`,
+          `${reason} You got through ${letters} ${letters === 1 ? "letter" : "letters"}. ${best ? "New personal best!" : `Your best is ${R.survivalWords}.`}`,
+          "Try again", { label: "Run over", lost: !best });
+        return true;
+      }
+      const diff = G.diff, left = G.players.filter(x => x.alive);
+      if (p.human) {
+        const place = left.length + 1;
+        R.played[diff]++; R.streak[diff] = 0;
+        if (G.myWords > R.mostWords) R.mostWords = G.myWords;
+        saveR();
+        const ord = n => ({ 1: "1st", 2: "2nd", 3: "3rd" })[n] || `${n}th`;
+        showWin(`You came <em>${ord(place)}</em>`,
+          `${reason} ${left.map(x => x.name).join(" and ")} ${left.length === 1 ? "was" : "were"} still in. You said ${G.myWords} ${G.myWords === 1 ? "word" : "words"}.`,
+          "Play again", { label: "Popped!", lost: true });
+        return true;
+      }
+      if (left.length === 1) {
+        R.played[diff]++; R.wins[diff]++; R.streak[diff]++;
+        R.bestStreak[diff] = Math.max(R.bestStreak[diff], R.streak[diff]);
+        if (G.myWords > R.mostWords) R.mostWords = G.myWords;
+        saveR();
+        const n = G.players.length - 1;
+        showWin(`<em>You</em> win!`,
+          `You beat ${n} ${diff} ${n === 1 ? "bot" : "bots"} and said ${G.myWords} ${G.myWords === 1 ? "word" : "words"}.${R.streak[diff] > 1 ? ` That's ${R.streak[diff]} wins in a row!` : ""}`,
+          "Play again");
+        return true;
+      }
+      return false;
+    }
+
+    return { open, botTurn, noteWord, handleOut };
+  })();
 
   /* ================= ONLINE ================= */
   const Online = (() => {

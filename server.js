@@ -332,6 +332,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
       return fs.createReadStream(path.join(ROOT, "index.html")).pipe(res);
     }
+    if (req.method === "GET" && p === "/words.txt") { // used by single-player bots
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+      return fs.createReadStream(path.join(ROOT, "words.txt")).pipe(res);
+    }
     if (p === "/api/health") return json(res, 200, { ok: true, words: WORDS.size });
 
     if (p === "/api/check") {

@@ -2,7 +2,11 @@
 
 A party word game. Go around the circle naming words that start with the letter in the bubble, starting with **A**. If you run out of time, you're out, and the letter moves on to **B**. Last player standing wins.
 
-## Two ways to play
+## Ways to play
+- **Single player**
+  - **Vs bots**: play 1–5 computer players on Easy, Medium or Hard. You can watch the bots type their words. Easy bots are slow, use short words and freeze often. Hard bots are fast, know long words and rarely freeze. If you're out, the game ends and shows your place.
+  - **Survival**: no opponents. Name as many words as you can. The letter moves on every 3 words and the clock keeps getting faster.
+  - **Personal bests** are saved on your device: wins and best win streak per difficulty, survival best, longest word, and most words in one bot game.
 - **Same room**: pass one phone or laptop around.
 - **Online**: everyone plays from their own device. One person creates a game and shares the 4-letter code.
 

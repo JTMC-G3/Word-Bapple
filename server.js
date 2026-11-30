@@ -38,28 +38,24 @@ async function isRealWord(w) {
 }
 
 /* ---------------- autocorrect ----------------
-   Small typo fixer: tries one swapped pair, one missing letter, one extra letter,
-   or one letter hit on a neighbouring key. The first letter never changes, and
-   only words in the bundled list are suggested. */
-const ABC = "abcdefghijklmnopqrstuvwxyz";
-const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
-const NEAR = {};
-// Keys touching each key on a QWERTY keyboard (rows are staggered).
-KEY_ROWS.forEach((row, r) => [...row].forEach((ch, c) => {
-  const up = KEY_ROWS[r - 1] || "", down = KEY_ROWS[r + 1] || "";
-  NEAR[ch] = [row[c - 1], row[c + 1], up[c], up[c + 1], down[c - 1], down[c]].filter(Boolean).join("");
-}));
-function autocorrectCandidates(w, max = 5) {
-  if (w.length < 3 || WORDS.has(w)) return [];
+   Deliberately small: only fixes two classic slips, and only when exactly one
+   real word fits.
+     - two neighbouring letters swapped      "becuase" -> "because"
+     - a double letter typed once or twice   "aple" -> "apple", "bananna" -> "banana"
+   The first letter never changes, and words shorter than 4 letters are left alone. */
+function autocorrectCandidates(w) {
+  if (w.length < 4 || WORDS.has(w)) return [];
   const out = [];
   const add = c => { if (c !== w && c[0] === w[0] && WORDS.has(c) && !out.includes(c)) out.push(c); };
-  for (let i = 1; i < w.length - 1; i++) add(w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2));      // swapped
-  for (let i = 1; i < w.length; i++) if (w[i] === w[i - 1]) add(w.slice(0, i) + w.slice(i + 1));       // doubled letter
-  for (let i = 1; i <= w.length; i++) if (w[i - 1]) add(w.slice(0, i) + w[i - 1] + w.slice(i));         // letter not doubled
-  for (let i = 1; i < w.length; i++) for (const ch of NEAR[w[i]] || "") add(w.slice(0, i) + ch + w.slice(i + 1)); // fat finger
-  for (let i = 1; i < w.length; i++) add(w.slice(0, i) + w.slice(i + 1));                                // extra letter
-  for (let i = 1; i <= w.length; i++) for (const ch of ABC) add(w.slice(0, i) + ch + w.slice(i));        // missing letter
-  return out.slice(0, max);
+  for (let i = 1; i < w.length - 1; i++) if (w[i] !== w[i + 1]) add(w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2)); // swapped
+  for (let i = 1; i < w.length; i++) if (w[i] === w[i - 1]) add(w.slice(0, i) + w.slice(i + 1));                        // doubled by mistake
+  for (let i = 1; i < w.length; i++) add(w.slice(0, i + 1) + w[i] + w.slice(i + 1));                                  // double typed once
+  return out;
+}
+// The one fix to apply, or null when nothing (or more than one word) fits.
+function pickFix(candidates, isTaken) {
+  const free = candidates.filter(c => !isTaken(c));
+  return free.length === 1 ? free[0] : null;
 }
 
 function wordError(w, letter, used, said = []) {
@@ -271,7 +267,7 @@ async function act(room, p, body) {
       try { res = await isRealWord(w); } finally { room.checking = false; }
       if (room.turnSeq !== seq || room.phase !== "play") return "Too slow!";
       if (!res.ok) {
-        const fix = room.settings.autocorrect && autocorrectCandidates(w).find(c => !repeatError(c, room.used, room.said));
+        const fix = room.settings.autocorrect && pickFix(autocorrectCandidates(w), c => !!repeatError(c, room.used, room.said));
         if (!fix) return reject(res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.`);
         w = fix;
       }

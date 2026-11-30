@@ -228,7 +228,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <ol class="rules">
         <li>Take turns naming a word that starts with the letter in the bubble, starting with <b>A</b>.</li>
         <li>It has to be a real English word, and no word can be used twice in the same game.</li>
-        <li>Small typos get autocorrected, like "aple" to "apple".</li>
+        <li>Two tiny slips get autocorrected: swapped letters ("becuase") and a wrong double letter ("aple").</li>
         <li>Run out of time, or press <b>I'm stuck</b>, and you're out.</li>
         <li>As soon as one person is out, the letter moves on: A, then B, then C…</li>
         <li>Settings let you start on any letter, a random one, or switch to a random letter after every single word.</li>
@@ -703,7 +703,8 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     if (!G || G.seq !== seq || $("play").hidden) return; // clock ran out while checking
     $("wordInput").disabled = false; $("goWord").disabled = false;
     if (res.ok) return acceptWord(w);
-    const fix = G.autocorrect && res.fixes.find(c => !repeatError(c, G.used, G.said));
+    const free = res.fixes.filter(c => !repeatError(c, G.used, G.said));
+    const fix = G.autocorrect && free.length === 1 ? free[0] : null; // only when exactly one word fits
     if (fix) return acceptWord(fix, w);
     $("wordInput").focus();
     badInput(`"${w}" isn't in the dictionary.`);

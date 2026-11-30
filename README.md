@@ -31,7 +31,11 @@ Words are checked on the server, so nobody can sneak in a made-up word:
 If the API can't be reached, only words on the bundled list count. Set `DICT_API=off` to use only the list.
 
 ## Autocorrect
-Small typos are fixed automatically when you submit, for example "aple" → "apple" or "becuase" → "because". It only fixes one swapped pair, one missing or extra letter, or one letter hit on a neighbouring key, and only into a real word that hasn't been used yet. Everyone sees the correction. The host (or the same-room setup screen) can turn it off.
+Autocorrect is deliberately small. It only fixes two common slips:
+- two neighbouring letters swapped: "becuase" → "because"
+- a double letter typed once or twice: "aple" → "apple", "bananna" → "banana"
+
+It only fixes words of 4+ letters, never changes the first letter, and only when exactly one unused real word fits. Everything else has to be typed correctly. Everyone sees the correction. The host (or the same-room setup screen) can turn it off.
 
 ## Rules
 1. Name a real English word that starts with the current letter.

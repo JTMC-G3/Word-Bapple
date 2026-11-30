@@ -92,7 +92,7 @@ function createRoom(hostName) {
   const code = newCode();
   const room = {
     code, hostId: null, phase: "lobby", createdAt: Date.now(), touched: Date.now(),
-    settings: { time: 8, speedUp: true, skipHard: false, startLetter: "A", everyWord: false, autocorrect: true },
+    settings: { time: 8, speedUp: true, skipHard: false, startLetter: "random", inOrder: false, everyWord: false, autocorrect: true },
     players: [], letterIdx: 0, round: 1, turn: 0, turnLen: 8, turnSeq: 0, deadline: 0,
     used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0,
     tokens: new Map(), streams: new Map(), timer: null, checking: false
@@ -120,12 +120,19 @@ function startIndex(s) {
   const i = ls.findIndex(l => l >= s.startLetter); // a skipped letter starts on the next one
   return i < 0 ? 0 : i;
 }
-// A random letter that isn't the current one.
-function randomOtherIndex(room) {
+// Letters are dealt from a shuffled deck: every letter comes up once before any
+// repeats, a new deck is shuffled when it runs out, and never the same letter twice in a row.
+function drawLetter(room) {
   const n = letterList(room.settings.skipHard).length;
   const cur = room.letterIdx % n;
-  return (cur + 1 + crypto.randomInt(n - 1)) % n;
+  if (!room.deck || !room.deck.length) {
+    room.deck = [...Array(n).keys()].filter(i => i !== cur);
+    for (let i = room.deck.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]]; }
+  }
+  return room.deck.pop();
 }
+// The letter for the next round: A-to-Z order only if the host turned it on.
+const nextRoundLetter = room => (room.settings.inOrder && !room.settings.everyWord) ? room.letterIdx + 1 : drawLetter(room);
 const letter = room => { const ls = letterList(room.settings.skipHard); return ls[room.letterIdx % ls.length]; };
 
 function publicState(room) {
@@ -189,7 +196,7 @@ function eliminate(room, i, reason) {
   }
   room.out = { id: p.id, name: p.name, reason, letter: letter(room), used: room.used };
   room.turn = nextAlive(room.players, i);
-  room.letterIdx = room.settings.everyWord ? randomOtherIndex(room) : room.letterIdx + 1;
+  room.letterIdx = nextRoundLetter(room);
   room.round++;
   room.phase = "out";
   room.deadline = Date.now() + OUT_MS;
@@ -230,6 +237,7 @@ async function act(room, p, body) {
       if (typeof s.skipHard === "boolean") room.settings.skipHard = s.skipHard;
       if (s.startLetter === "random" || /^[A-Z]$/.test(s.startLetter)) room.settings.startLetter = s.startLetter;
       if (typeof s.everyWord === "boolean") room.settings.everyWord = s.everyWord;
+      if (typeof s.inOrder === "boolean") room.settings.inOrder = s.inOrder;
       if (typeof s.autocorrect === "boolean") room.settings.autocorrect = s.autocorrect;
       broadcast(room); return null;
     }
@@ -244,7 +252,7 @@ async function act(room, p, body) {
       if (room.players.length < 2) return "You need at least 2 players.";
       for (const x of room.players.slice(MAX_PLAYERS)) removePlayer(room, x.id);
       room.players.forEach(x => { x.alive = true; x.words = 0; });
-      Object.assign(room, { letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
+      Object.assign(room, { deck: [], letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
       startIntro(room); return null;
     }
     case "typing": {
@@ -277,7 +285,7 @@ async function act(room, p, body) {
       room.said.push(w);
       room.lastWord = { word: w, id: p.id, from: w !== typed ? typed : null };
       p.words++; room.totalWords++;
-      if (room.settings.everyWord) room.letterIdx = randomOtherIndex(room);
+      if (room.settings.everyWord) room.letterIdx = drawLetter(room);
       if (room.settings.speedUp) room.turnLen = Math.max(3, +(room.turnLen - 0.4).toFixed(1));
       room.turn = nextAlive(room.players, room.turn);
       startTurn(room);

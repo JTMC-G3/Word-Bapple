@@ -125,6 +125,16 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 .rec span { font-size: .8rem; color: var(--foam-dim); }
 .bot-tag { font-size: .65rem; font-weight: 800; border: 1.5px solid currentColor; border-radius: 999px; padding: 0 6px; margin-left: 4px; opacity: .7; }
 
+/* leaderboard */
+.lb { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.lb-row { display: grid; grid-template-columns: 2.2em 34px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 12px; background: rgba(233,251,255,.05); text-align: left; }
+.lb-row.me { background: rgba(255,210,63,.14); box-shadow: 0 0 0 2px rgba(255,210,63,.5) inset; }
+.lb-row .rk { font-family: var(--display); color: var(--foam-dim); font-variant-numeric: tabular-nums; }
+.lb-row:nth-child(1) .rk { color: var(--sun); }
+.lb-row .nm { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-row .sc { font-family: var(--display); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.lb-row .sc small { font-family: var(--body); font-size: .7rem; color: var(--foam-dim); margin-left: 3px; }
+
 /* ducks */
 .duck { display: block; width: 100%; height: auto; overflow: visible; }
 .duck.flip { transform: scaleX(-1); }
@@ -352,6 +362,14 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         <p class="small-note" id="diffNote"></p>
       </div>
       <p class="small-note" id="survivalNote" hidden>No opponents. Name as many words as you can. The letter changes every 3 words, and the clock gets faster with every word.</p>
+      <div id="rankedBox" class="stack" style="gap:10px" hidden>
+        <label class="toggle"><input type="checkbox" id="soloRanked"> Ranked run (counts for the online leaderboard)</label>
+        <label class="opt" for="soloName" id="soloNameRow"><span class="label">Name on the leaderboard</span>
+          <input class="field" id="soloName" maxlength="16" placeholder="Your name" autocomplete="off">
+        </label>
+        <p class="small-note" id="rankedNote">Ranked runs use the standard rules so everyone's scores are fair: 8 seconds to start, a random letter every 3 words, autocorrect on. The game server referees every word.</p>
+      </div>
+      <div id="soloCustom" class="stack" style="gap:14px">
       <div class="opts">
         <div class="opt">
           <span class="label">Seconds per turn</span>
@@ -368,8 +386,13 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <label class="toggle" id="soloSpeedRow"><input type="checkbox" id="soloSpeedUp"> Clock gets faster every word</label>
       <label class="toggle"><input type="checkbox" id="soloSkipHard"> Skip tough letters (Q, X, Z)</label>
       <label class="toggle"><input type="checkbox" id="soloAutoFix"> Autocorrect small typos</label>
+      </div>
       <p class="msg" id="soloMsg" role="status" aria-live="polite"></p>
       <button class="btn" id="soloStartBtn" type="button">Start</button>
+    </div>
+    <div class="panel" id="lbPanel" hidden>
+      <span class="label">Survival leaderboard</span>
+      <div class="lb" id="lbList"><p class="muted">Loading…</p></div>
     </div>
     <div class="panel">
       <div class="row" style="justify-content:space-between;align-items:center">
@@ -531,6 +554,8 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     <span class="label" id="winLabel">Last one floating</span>
     <p class="big-out" id="winText"><em>Nia</em> wins!</p>
     <p class="muted" id="winStats"></p>
+    <p id="rankText" hidden></p>
+    <div class="lb" id="lbEnd" hidden></div>
     <div class="row">
       <button class="btn" id="againBtn" type="button">Play again</button>
       <button class="btn ghost" id="editBtn" type="button">Back to start</button>
@@ -730,6 +755,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   }
   function showWin(html, stats, againLabel, opts = {}) {
     $("winLabel").textContent = opts.label || "Last one floating";
+    $("rankText").hidden = true; $("lbEnd").hidden = true;
     $("winText").innerHTML = html;
     $("winStats").textContent = stats;
     $("againBtn").hidden = !againLabel;
@@ -800,7 +826,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   renderPlayers();
 
   let G = null;
-  const L = () => { const ls = letterList(G.skipHard); return ls[G.letterIdx % ls.length]; };
+  const L = () => { if (G.forceLetter) return G.forceLetter; const ls = letterList(G.skipHard); return ls[G.letterIdx % ls.length]; };
   // a random letter that isn't the current one
   // Deal letters from a shuffled deck: each letter once before repeats, never the same twice in a row.
   function drawLetter() {
@@ -902,8 +928,13 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   }
   function passTurn() {
     G.totalWords++; G.players[G.turn].words++;
-    if (G.cfg.speedUp) G.turnLen = Math.max(3, +(G.turnLen - .4).toFixed(1));
-    if (G.everyWord) { G.letterIdx = drawLetter(); G.lettersSeen++; popLetter($("letter"), L()); }
+    if (G.ranked) { // the server decides the clock and the letter
+      G.turnLen = G.srv.turnLen;
+      if (G.srv.letter !== G.forceLetter) { G.forceLetter = G.srv.letter; G.lettersSeen++; popLetter($("letter"), L()); }
+    }
+    else if (G.cfg.speedUp) G.turnLen = Math.max(3, +(G.turnLen - .4).toFixed(1));
+    if (G.ranked) {}
+    else if (G.everyWord) { G.letterIdx = drawLetter(); G.lettersSeen++; popLetter($("letter"), L()); }
     else if (G.kind === "survival" && ++G.letterWords >= 3) { // survival: new letter every 3 words
       G.letterWords = 0; G.letterIdx = nextRoundLetter(); G.lettersSeen++; popLetter($("letter"), L());
     }
@@ -926,6 +957,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     const w = normalize($("wordInput").value);
     const err = basicWordError(w, L(), G.used, G.said);
     if (err) return badInput(err);
+    if (G.ranked) return Solo.rankedWord(w);
     if (!G.useDict) return acceptWord(w);
     const seq = G.seq;
     $("wordInput").disabled = true; $("goWord").disabled = true; setMsg("Checking…", true);
@@ -1037,7 +1069,12 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     /* --- setup screen --- */
     function syncKind() {
       const bots = scfg.kind === "bots";
+      const ranked = !bots && scfg.ranked && SERVER;
       $("botOpts").hidden = !bots; $("survivalNote").hidden = bots;
+      $("rankedBox").hidden = bots || !SERVER;
+      $("soloNameRow").hidden = !ranked; $("rankedNote").hidden = !ranked;
+      $("soloCustom").hidden = ranked;
+      $("lbPanel").hidden = !SERVER;
       $("soloSpeedRow").hidden = !bots;
       $("diffNote").textContent = DIFF[scfg.diff].note;
       syncStart();
@@ -1046,7 +1083,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       const needList = scfg.kind === "bots";
       const blocked = needList && listState === "failed";
       $("soloStartBtn").disabled = needList && listState !== "ready";
-      $("soloStartBtn").textContent = needList && listState === "loading" ? "Loading bots…" : scfg.kind === "bots" ? `Play ${scfg.bots} ${scfg.diff} ${scfg.bots === 1 ? "bot" : "bots"}` : "Start survival";
+      $("soloStartBtn").textContent = needList && listState === "loading" ? "Loading bots…" : scfg.kind === "bots" ? `Play ${scfg.bots} ${scfg.diff} ${scfg.bots === 1 ? "bot" : "bots"}` : scfg.ranked && SERVER ? "Start ranked run" : "Start survival";
       $("soloMsg").textContent = blocked ? "Bots need the game server's word list. Start it with: node server.js" : !SERVER ? "No game server, so your words won't be dictionary-checked." : "";
       $("soloAutoFix").disabled = !SERVER;
     }
@@ -1057,6 +1094,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     fillLetterSelect($("soloStartLetter"));
     $("soloStartLetter").value = scfg.startLetter;
     $("soloStartLetter").onchange = e => { scfg.startLetter = e.target.value; save(); };
+    if (scfg.ranked === undefined) scfg.ranked = true;
+    $("soloRanked").checked = scfg.ranked;
+    $("soloRanked").onchange = e => { scfg.ranked = e.target.checked; save(); syncKind(); };
+    $("soloName").value = store.get("wb-myname", "");
+    $("soloName").oninput = () => store.set("wb-myname", $("soloName").value);
     for (const [id, key] of [["soloInOrder", "inOrder"], ["soloEveryWord", "everyWord"], ["soloSpeedUp", "speedUp"], ["soloSkipHard", "skipHard"], ["soloAutoFix", "autocorrect"]]) {
       $(id).checked = scfg[key];
       $(id).onchange = e => { scfg[key] = e.target.checked; save(); };
@@ -1076,12 +1118,81 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       R = blankRecords(); saveR(); renderRecords(); resetArmed = false; $("resetRecords").textContent = "Reset";
     };
 
+    /* --- online leaderboard --- */
+    let lastRunId = null;
+    function renderBoard(el, list) {
+      if (!list.length) { el.innerHTML = `<p class="muted">No ranked runs yet. Be the first!</p>`; return; }
+      const owner = Online.identity().ownerKey;
+      el.innerHTML = list.map((e, i) => `<div class="lb-row ${e.id === lastRunId ? "me" : ""}"><span class="rk">#${i + 1}</span><span class="mini">${duckSVG(e.duck)}</span><span class="nm">${esc(e.name)}</span><span class="sc">${e.words}<small>words</small></span>${owner ? `<button class="x" type="button" data-rm="${esc(e.id)}" aria-label="Remove ${esc(e.name)}'s score">&times;</button>` : "<span></span>"}</div>`).join("");
+      el.querySelectorAll("[data-rm]").forEach(b => b.onclick = async () => {
+        try {
+          const r = await fetch("api/leaderboard/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ownerKey: owner, id: b.dataset.rm }) });
+          const j = await r.json(); if (r.ok) renderBoard(el, j.leaderboard);
+        } catch {}
+      });
+    }
+    async function loadBoard() {
+      if (!SERVER) return;
+      try { const j = await (await fetch("api/leaderboard")).json(); renderBoard($("lbList"), j.leaderboard); }
+      catch { $("lbList").innerHTML = `<p class="muted">Couldn't load the leaderboard.</p>`; }
+    }
+
     function open() {
       show("solo"); loadWords(); syncKind(); renderRecords();
-      serverReady.then(syncStart);
+      serverReady.then(() => { syncKind(); loadBoard(); });
+    }
+
+    // Ranked survival: the server starts the run, picks letters, times turns and checks words.
+    async function rankedStart() {
+      $("soloStartBtn").disabled = true; $("soloMsg").textContent = "Starting…";
+      try {
+        const id = Online.identity();
+        const r = await fetch("api/run/start", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: $("soloName").value.trim() || "Player", duck: id.duck, ownerKey: id.ownerKey }) });
+        const j = await r.json();
+        if (!r.ok) { $("soloMsg").textContent = j.error || "Couldn't start a ranked run."; return; }
+        $("soloMsg").textContent = "";
+        lastRunId = j.runId;
+        const cfg = { time: j.turnLen, startLetter: "random", everyWord: false, skipHard: false, autocorrect: true, mode: "type", dict: true, speedUp: true };
+        startGame("survival", cfg, [{ name: "You", human: true }], { myWords: 0, ranked: true, run: { id: j.runId, token: j.token }, forceLetter: j.letter, srv: {} });
+      } catch { $("soloMsg").textContent = "Couldn't reach the game server."; }
+      finally { $("soloStartBtn").disabled = false; }
+    }
+    async function rankedWord(w) {
+      const seq = G.seq, run = G.run;
+      $("wordInput").disabled = true; $("goWord").disabled = true; setMsg("Checking…", true);
+      let r, j;
+      try {
+        r = await fetch("api/run/word", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: run.id, token: run.token, word: w }) });
+        j = await r.json();
+      } catch { j = { error: "Couldn't reach the game server." }; }
+      if (!G || G.seq !== seq || G.run !== run) return;
+      $("wordInput").disabled = false; $("goWord").disabled = false;
+      if (j.over) { G.runResult = j; return eliminate(G.turn, j.reason || "Time ran out."); }
+      if (j.error) { $("wordInput").focus(); return badInput(j.error); }
+      G.srv = { turnLen: j.turnLen, letter: j.letter };
+      acceptWord(j.word, j.from || w);
+    }
+    async function rankedFinish(reasonCode) {
+      const run = G.run;
+      let j = G.runResult;
+      if (!j) {
+        try {
+          const r = await fetch("api/run/end", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: run.id, token: run.token, reason: reasonCode }) });
+          j = await r.json();
+        } catch { j = null; }
+      }
+      const rt = $("rankText");
+      rt.hidden = false;
+      if (!j || !j.over) { rt.textContent = "Couldn't reach the leaderboard."; return; }
+      rt.innerHTML = j.rank ? `You're <b>#${j.rank}</b> on the leaderboard!` : j.words ? "Not quite on the leaderboard this time." : "Score at least one word to get on the leaderboard.";
+      $("lbEnd").hidden = false;
+      renderBoard($("lbEnd"), j.leaderboard || []);
     }
 
     function start() {
+      $("rankText").hidden = true; $("lbEnd").hidden = true;
+      if (scfg.kind === "survival" && scfg.ranked && SERVER) { lastStart = start; return rankedStart(); }
       const cfg = { time: scfg.time, startLetter: scfg.startLetter, inOrder: scfg.inOrder, everyWord: scfg.everyWord, skipHard: scfg.skipHard,
                     autocorrect: scfg.autocorrect, mode: "type", dict: true, speedUp: scfg.kind === "survival" ? true : scfg.speedUp };
       const me = { name: "You", human: true };
@@ -1131,7 +1242,8 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         if (best) { R.survivalWords = words; R.survivalLetters = letters; saveR(); }
         showWin(`<em>${words}</em> ${words === 1 ? "word" : "words"}!`,
           `${reason} You got through ${letters} ${letters === 1 ? "letter" : "letters"}. ${best ? "New personal best!" : `Your best is ${R.survivalWords}.`}`,
-          "Try again", { label: "Run over", lost: !best });
+          "Try again", { label: G.ranked ? "Ranked run over" : "Run over", lost: !best });
+        if (G.ranked) rankedFinish(reason === "Couldn't think of one." ? "stuck" : "timeout");
         return true;
       }
       const diff = G.diff, left = G.players.filter(x => x.alive);
@@ -1160,7 +1272,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       return false;
     }
 
-    return { open, botTurn, noteWord, handleOut };
+    return { open, botTurn, noteWord, handleOut, rankedWord };
   })();
 
   /* ================= ONLINE ================= */
@@ -1521,7 +1633,8 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       }
     }
 
-    return { open, leave, act, submit, onType };
+    const identity = () => ({ duck: duckToSend(), ownerKey: ownerOk ? ownerKey : undefined });
+    return { open, leave, act, submit, onType, identity };
   })();
 
   /* ---------- ambient bubbles ---------- */

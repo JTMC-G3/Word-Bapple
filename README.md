@@ -24,6 +24,15 @@ PORT=8080 npm start
 
 No `npm install` needed. The server has no dependencies.
 
+## Survival leaderboard
+Survival has an online leaderboard (top 20 shown, top 50 kept). Turn on **Ranked run** (on by default), enter the name to show, and play. Your duck appears next to your score.
+
+- **Refereed by the server.** In a ranked run, the server picks the letters, runs the clock and checks every word. The browser never reports a score, so nobody can post a fake one.
+- **Same rules for everyone.** Ranked runs use the standard rules: 8 seconds to start, 0.4s faster per word (3s minimum), a random letter every 3 words, and autocorrect on. Custom-settings runs still work, but they don't count.
+- **Saved to disk.** Scores are saved to `leaderboard.json` next to the server. It's git-ignored, and you can set `LEADERBOARD_FILE` to keep it elsewhere. It lasts as long as the Codespace does, so deleting the Codespace clears the board.
+- **Owner moderation.** The owner (with the owner key saved) sees an × next to each score to remove it.
+- **Limits.** Starting runs is rate-limited. A program that types dictionary words automatically could still play a run, which no web game can fully stop. Owner moderation is the backstop.
+
 ## Online: ducks, the circle and lives
 - **Ducks**: every online player is a duck. Pick a color and a hat (crown, cap, bow, party hat, top hat, flower, beanie) before joining, or change it in the lobby.
 - **The circle**: during play, everyone's duck sits in a circle with their name above it, and you sit at the bottom. The letter sits in the middle with an arrow that swings to point at whoever's turn it is.

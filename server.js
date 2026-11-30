@@ -369,6 +369,90 @@ async function act(room, p, body) {
   return "Unknown action.";
 }
 
+/* ---------------- survival leaderboard ----------------
+   Ranked survival runs are refereed here, not in the browser: the server picks the
+   letters, runs the clock and checks every word, so a score can't be made up.
+   Standard rules: 8s to start, 0.4s faster per word (3s minimum), a new random
+   letter every 3 words, autocorrect on. */
+const LB_FILE = process.env.LEADERBOARD_FILE || path.join(ROOT, "leaderboard.json");
+const LB_MAX = 50;
+const RUN = { startDelay: 3000, time: 8, step: 0.4, min: 3, perLetter: 3, grace: 600 };
+let leaderboard = [];
+try { leaderboard = JSON.parse(fs.readFileSync(LB_FILE, "utf8")); if (!Array.isArray(leaderboard)) leaderboard = []; } catch {}
+function saveLeaderboard() {
+  const tmp = LB_FILE + ".tmp";
+  fs.writeFile(tmp, JSON.stringify(leaderboard), err => { if (!err) fs.rename(tmp, LB_FILE, () => {}); });
+}
+const publicBoard = (n = 20) => leaderboard.slice(0, n).map(({ id, name, duck, words, letters, at }) => ({ id, name, duck, words, letters, at }));
+
+const runs = new Map(); // runId -> run
+const runStarts = new Map(); // ip -> [timestamps]
+function runState(run) {
+  return { runId: run.id, letter: letter(run), words: run.words, turnLen: run.turnLen, deadline: run.deadline, serverNow: Date.now(), over: !!run.result };
+}
+function armRunTimer(run) {
+  clearTimeout(run.timer);
+  run.timer = setTimeout(() => finishRun(run, "Time ran out."), Math.max(0, run.deadline - Date.now()) + RUN.grace);
+}
+function finishRun(run, reason) {
+  if (run.result) return run.result;
+  clearTimeout(run.timer);
+  let rank = null;
+  if (run.words > 0) {
+    const entry = { id: run.id, name: run.name, duck: run.duck, words: run.words, letters: run.lettersSeen, at: Date.now() };
+    leaderboard.push(entry);
+    leaderboard.sort((a, b) => b.words - a.words || b.letters - a.letters || a.at - b.at);
+    leaderboard = leaderboard.slice(0, LB_MAX);
+    const i = leaderboard.indexOf(entry);
+    if (i >= 0) { rank = i + 1; saveLeaderboard(); }
+  }
+  run.result = { over: true, reason, words: run.words, letters: run.lettersSeen, rank, leaderboard: publicBoard(10) };
+  setTimeout(() => runs.delete(run.id), 60e3);
+  return run.result;
+}
+function startRun(req, b) {
+  const ip = clientIp(req), now = Date.now();
+  const recent = (runStarts.get(ip) || []).filter(t => now - t < 60e3);
+  if (recent.length >= 10) return { error: "Too many runs at once. Wait a minute and try again." };
+  recent.push(now); runStarts.set(ip, recent);
+  const run = {
+    id: crypto.randomBytes(8).toString("hex"), token: crypto.randomBytes(16).toString("hex"),
+    name: cleanName(b.name), duck: cleanDuck(b.duck, checkOwner(req, b.ownerKey)),
+    settings: { skipHard: false }, deck: [], letterIdx: crypto.randomInt(26),
+    words: 0, letterWords: 0, lettersSeen: 1, said: [], turnLen: RUN.time, checking: false,
+    startsAt: now + RUN.startDelay, deadline: now + RUN.startDelay + RUN.time * 1000, result: null, timer: null
+  };
+  runs.set(run.id, run);
+  armRunTimer(run);
+  return Object.assign({ token: run.token, startsAt: run.startsAt }, runState(run));
+}
+async function runWord(run, raw) {
+  if (run.result) return run.result;
+  const now = Date.now();
+  if (now < run.startsAt) return { error: "Wait for the countdown!" };
+  if (now > run.deadline + RUN.grace) return finishRun(run, "Time ran out.");
+  if (run.checking) return { error: "Checking your last word…" };
+  let w = String(raw || "").trim().toLowerCase();
+  const typed = w;
+  const err = wordError(w, letter(run), [], run.said);
+  if (err) return { error: err };
+  run.checking = true;
+  let res;
+  try { res = await isRealWord(w); } finally { run.checking = false; }
+  if (run.result) return run.result;
+  if (!res.ok) {
+    const fix = pickFix(autocorrectCandidates(w), c => run.said.includes(c));
+    if (!fix) return { error: res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.` };
+    w = fix;
+  }
+  run.said.push(w); run.words++;
+  run.turnLen = Math.max(RUN.min, +(run.turnLen - RUN.step).toFixed(1));
+  if (++run.letterWords >= RUN.perLetter) { run.letterWords = 0; run.letterIdx = drawLetter(run); run.lettersSeen++; }
+  run.deadline = Date.now() + run.turnLen * 1000;
+  armRunTimer(run);
+  return Object.assign({ ok: true, word: w, from: w !== typed ? typed : null }, runState(run));
+}
+
 module.exports = { autocorrectCandidates };
 
 /* ---------------- http ---------------- */
@@ -407,6 +491,23 @@ const server = http.createServer(async (req, res) => {
       if (!/^[a-z]+$/.test(w)) return json(res, 200, { ok: false, source: "format" });
       const r = await isRealWord(w);
       return json(res, 200, r.ok ? r : Object.assign({ fixes: autocorrectCandidates(w) }, r));
+    }
+
+    if (p === "/api/leaderboard" && req.method === "GET") return json(res, 200, { leaderboard: publicBoard(20) });
+    if (p === "/api/leaderboard/remove" && req.method === "POST") {
+      const b = await readBody(req);
+      if (!checkOwner(req, b.ownerKey)) return json(res, 403, { error: "Only the owner can remove scores." });
+      leaderboard = leaderboard.filter(e => e.id !== b.id); saveLeaderboard();
+      return json(res, 200, { leaderboard: publicBoard(20) });
+    }
+    if (p.startsWith("/api/run/") && req.method === "POST") {
+      const b = await readBody(req);
+      if (p === "/api/run/start") { const r = startRun(req, b); return json(res, r.error ? 429 : 200, r); }
+      const run = runs.get(String(b.runId || ""));
+      if (!run || run.token !== b.token) return json(res, 404, { error: "That run has ended." });
+      if (p === "/api/run/word") { const r = await runWord(run, b.word); return json(res, r.error ? 400 : 200, r); }
+      if (p === "/api/run/end") return json(res, 200, finishRun(run, b.reason === "stuck" ? "Couldn't think of one." : "Run ended."));
+      return json(res, 404, { error: "Not found" });
     }
 
     if (p === "/api/games" && req.method === "GET") {

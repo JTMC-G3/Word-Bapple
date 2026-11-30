@@ -394,13 +394,16 @@ async function act(room, p, body) {
 /* ---------------- survival leaderboard ----------------
    Ranked survival runs are refereed here, not in the browser: the server picks the
    letters, runs the clock and checks every word, so a score can't be made up.
-   Standard rules: 8s to start, 0.4s faster per word (3s minimum), a new random
-   letter every 3 words, autocorrect on. */
+   Ranked rules: 12s to start, 0.4s faster per word (never below 2.5s), a random
+   start letter, a new random letter after every word, Q/X/Z skipped, autocorrect on.
+   RULES is bumped whenever these change, so old scores don't mix with new ones. */
+const RULES = 2;
 const LB_FILE = process.env.LEADERBOARD_FILE || path.join(ROOT, "leaderboard.json");
 const LB_MAX = 50;
-const RUN = { startDelay: 3000, time: 8, step: 0.4, min: 3, perLetter: 3, grace: 600 };
+const RUN = { startDelay: 3000, time: 12, step: 0.4, min: 2.5, perLetter: 1, skipHard: true, grace: 600 };
 let leaderboard = [];
 try { leaderboard = JSON.parse(fs.readFileSync(LB_FILE, "utf8")); if (!Array.isArray(leaderboard)) leaderboard = []; } catch {}
+leaderboard = leaderboard.filter(e => e.rules === RULES); // scores from older rules are retired
 function saveLeaderboard() {
   const tmp = LB_FILE + ".tmp";
   fs.writeFile(tmp, JSON.stringify(leaderboard), err => { if (!err) fs.rename(tmp, LB_FILE, () => {}); });
@@ -421,7 +424,7 @@ function finishRun(run, reason) {
   clearTimeout(run.timer);
   let rank = null;
   if (run.words > 0) {
-    const entry = { id: run.id, name: run.name, duck: run.duck, words: run.words, letters: run.lettersSeen, at: Date.now() };
+    const entry = { rules: RULES, id: run.id, name: run.name, duck: run.duck, words: run.words, letters: run.lettersSeen, at: Date.now() };
     leaderboard.push(entry);
     leaderboard.sort((a, b) => b.words - a.words || b.letters - a.letters || a.at - b.at);
     leaderboard = leaderboard.slice(0, LB_MAX);
@@ -440,7 +443,7 @@ function startRun(req, b) {
   const run = {
     id: crypto.randomBytes(8).toString("hex"), token: crypto.randomBytes(16).toString("hex"),
     name: cleanName(b.name), duck: cleanDuck(b.duck, checkOwner(req, b.ownerKey)),
-    settings: { skipHard: false }, deck: [], letterIdx: crypto.randomInt(26),
+    settings: { skipHard: RUN.skipHard }, deck: [], letterIdx: crypto.randomInt(letterList(RUN.skipHard).length),
     words: 0, letterWords: 0, lettersSeen: 1, said: [], turnLen: RUN.time, checking: false,
     startsAt: now + RUN.startDelay, deadline: now + RUN.startDelay + RUN.time * 1000, result: null, timer: null
   };

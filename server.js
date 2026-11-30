@@ -37,12 +37,41 @@ async function isRealWord(w) {
   return { ok: false, source: "unavailable" }; // API down: trust the list only
 }
 
-function wordError(w, letter, used) {
+/* ---------------- autocorrect ----------------
+   Small typo fixer: tries one swapped pair, one missing letter, one extra letter,
+   or one letter hit on a neighbouring key. The first letter never changes, and
+   only words in the bundled list are suggested. */
+const ABC = "abcdefghijklmnopqrstuvwxyz";
+const KEY_ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
+const NEAR = {};
+// Keys touching each key on a QWERTY keyboard (rows are staggered).
+KEY_ROWS.forEach((row, r) => [...row].forEach((ch, c) => {
+  const up = KEY_ROWS[r - 1] || "", down = KEY_ROWS[r + 1] || "";
+  NEAR[ch] = [row[c - 1], row[c + 1], up[c], up[c + 1], down[c - 1], down[c]].filter(Boolean).join("");
+}));
+function autocorrectCandidates(w, max = 5) {
+  if (w.length < 3 || WORDS.has(w)) return [];
+  const out = [];
+  const add = c => { if (c !== w && c[0] === w[0] && WORDS.has(c) && !out.includes(c)) out.push(c); };
+  for (let i = 1; i < w.length - 1; i++) add(w.slice(0, i) + w[i + 1] + w[i] + w.slice(i + 2));      // swapped
+  for (let i = 1; i < w.length; i++) if (w[i] === w[i - 1]) add(w.slice(0, i) + w.slice(i + 1));       // doubled letter
+  for (let i = 1; i <= w.length; i++) if (w[i - 1]) add(w.slice(0, i) + w[i - 1] + w.slice(i));         // letter not doubled
+  for (let i = 1; i < w.length; i++) for (const ch of NEAR[w[i]] || "") add(w.slice(0, i) + ch + w.slice(i + 1)); // fat finger
+  for (let i = 1; i < w.length; i++) add(w.slice(0, i) + w.slice(i + 1));                                // extra letter
+  for (let i = 1; i <= w.length; i++) for (const ch of ABC) add(w.slice(0, i) + ch + w.slice(i));        // missing letter
+  return out.slice(0, max);
+}
+
+function wordError(w, letter, used, said = []) {
   if (!w) return "Type a word first.";
   if (!/^[a-z]+$/.test(w)) return "Letters only, one word.";
   if (w[0] !== letter.toLowerCase()) return `It has to start with ${letter}.`;
   if (w.length < 2) return "Needs at least 2 letters.";
+  return repeatError(w, used, said);
+}
+function repeatError(w, used, said) {
   if (used.some(u => u.word === w)) return `"${w}" was already said!`;
+  if (said.includes(w)) return `"${w}" was said in an earlier round!`;
   return null;
 }
 
@@ -67,9 +96,9 @@ function createRoom(hostName) {
   const code = newCode();
   const room = {
     code, hostId: null, phase: "lobby", createdAt: Date.now(), touched: Date.now(),
-    settings: { time: 8, speedUp: true, skipHard: false, startLetter: "A", everyWord: false },
+    settings: { time: 8, speedUp: true, skipHard: false, startLetter: "A", everyWord: false, autocorrect: true },
     players: [], letterIdx: 0, round: 1, turn: 0, turnLen: 8, turnSeq: 0, deadline: 0,
-    used: [], lastWord: null, out: null, winner: null, totalWords: 0,
+    used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0,
     tokens: new Map(), streams: new Map(), timer: null, checking: false
   };
   rooms.set(code, room);
@@ -109,7 +138,7 @@ function publicState(room) {
     players: room.players.map(({ token, ...p }) => p),
     letter: letter(room),
     round: room.round, turn: room.turn, turnLen: room.turnLen, turnSeq: room.turnSeq, deadline: room.deadline,
-    used: room.used, lastWord: room.lastWord, out: room.out, winner: room.winner, totalWords: room.totalWords,
+    used: room.used, said: room.said, lastWord: room.lastWord, out: room.out, winner: room.winner, totalWords: room.totalWords,
     serverNow: Date.now()
   };
 }
@@ -205,6 +234,7 @@ async function act(room, p, body) {
       if (typeof s.skipHard === "boolean") room.settings.skipHard = s.skipHard;
       if (s.startLetter === "random" || /^[A-Z]$/.test(s.startLetter)) room.settings.startLetter = s.startLetter;
       if (typeof s.everyWord === "boolean") room.settings.everyWord = s.everyWord;
+      if (typeof s.autocorrect === "boolean") room.settings.autocorrect = s.autocorrect;
       broadcast(room); return null;
     }
     case "kick": {
@@ -218,7 +248,7 @@ async function act(room, p, body) {
       if (room.players.length < 2) return "You need at least 2 players.";
       for (const x of room.players.slice(MAX_PLAYERS)) removePlayer(room, x.id);
       room.players.forEach(x => { x.alive = true; x.words = 0; });
-      Object.assign(room, { letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], lastWord: null, out: null, winner: null, totalWords: 0 });
+      Object.assign(room, { letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
       startIntro(room); return null;
     }
     case "typing": {
@@ -230,19 +260,26 @@ async function act(room, p, body) {
     case "word": {
       if (room.phase !== "play" || room.players[room.turn].id !== p.id) return "It's not your turn.";
       if (room.checking) return "Checking your last word…";
-      const w = String(body.word || "").trim().toLowerCase();
+      let w = String(body.word || "").trim().toLowerCase();
+      const typed = w;
       const reject = reason => { emit(room, "rejected", { id: p.id, seq: room.turnSeq, word: w, reason }); return reason; };
-      const err = wordError(w, letter(room), room.used);
+      const err = wordError(w, letter(room), room.used, room.said);
       if (err) return reject(err);
       const seq = room.turnSeq;
       room.checking = true;
       let res;
       try { res = await isRealWord(w); } finally { room.checking = false; }
       if (room.turnSeq !== seq || room.phase !== "play") return "Too slow!";
-      if (!res.ok) return reject(res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.`);
-      if (room.used.some(u => u.word === w)) return reject(`"${w}" was already said!`);
+      if (!res.ok) {
+        const fix = room.settings.autocorrect && autocorrectCandidates(w).find(c => !repeatError(c, room.used, room.said));
+        if (!fix) return reject(res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.`);
+        w = fix;
+      }
+      const again = repeatError(w, room.used, room.said);
+      if (again) return reject(again);
       room.used.push({ word: w, id: p.id });
-      room.lastWord = { word: w, id: p.id };
+      room.said.push(w);
+      room.lastWord = { word: w, id: p.id, from: w !== typed ? typed : null };
       p.words++; room.totalWords++;
       if (room.settings.everyWord) room.letterIdx = randomOtherIndex(room);
       if (room.settings.speedUp) room.turnLen = Math.max(3, +(room.turnLen - 0.4).toFixed(1));
@@ -259,7 +296,7 @@ async function act(room, p, body) {
       clearTimeout(room.timer);
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
       room.players.forEach(x => { x.alive = true; x.words = 0; });
-      Object.assign(room, { phase: "lobby", used: [], lastWord: null, out: null, winner: null, createdAt: Date.now() });
+      Object.assign(room, { phase: "lobby", used: [], said: [], lastWord: null, out: null, winner: null, createdAt: Date.now() });
       broadcast(room); return null;
     }
     case "leave": {
@@ -275,6 +312,8 @@ async function act(room, p, body) {
   }
   return "Unknown action.";
 }
+
+module.exports = { autocorrectCandidates };
 
 /* ---------------- http ---------------- */
 function json(res, status, obj) {
@@ -302,7 +341,8 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/check") {
       const w = String(url.searchParams.get("w") || "").trim().toLowerCase();
       if (!/^[a-z]+$/.test(w)) return json(res, 200, { ok: false, source: "format" });
-      return json(res, 200, await isRealWord(w));
+      const r = await isRealWord(w);
+      return json(res, 200, r.ok ? r : Object.assign({ fixes: autocorrectCandidates(w) }, r));
     }
 
     if (p === "/api/games" && req.method === "GET") {
@@ -380,4 +420,4 @@ setInterval(() => {
   for (const [code, r] of rooms) if (Date.now() - r.touched > 3 * 3600e3 && !r.streams.size) { clearTimeout(r.timer); rooms.delete(code); }
 }, 600e3).unref();
 
-server.listen(PORT, () => console.log(`Word Bapple running on http://localhost:${PORT}`));
+if (require.main === module) server.listen(PORT, () => console.log(`Word Bapple running on http://localhost:${PORT}`));

@@ -30,9 +30,12 @@ Words are checked on the server, so nobody can sneak in a made-up word:
 
 If the API can't be reached, only words on the bundled list count. Set `DICT_API=off` to use only the list.
 
+## Autocorrect
+Small typos are fixed automatically when you submit, for example "aple" → "apple" or "becuase" → "because". It only fixes one swapped pair, one missing or extra letter, or one letter hit on a neighbouring key, and only into a real word that hasn't been used yet. Everyone sees the correction. The host (or the same-room setup screen) can turn it off.
+
 ## Rules
 1. Name a real English word that starts with the current letter.
-2. No repeats on the same letter.
+2. No repeats: once a word is said, nobody can use it again for the rest of the game, even in a later round on the same letter.
 3. Run out of time, or press **I'm stuck**, and you're out.
 4. When someone is out, the next letter starts.
 5. Last player standing wins.

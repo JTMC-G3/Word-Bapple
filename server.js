@@ -14,6 +14,48 @@ const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const OUT_MS = 5000;     // how long the "X is out" screen shows
 const INTRO_MS = 3000;   // countdown before each letter
 const MAX_PLAYERS = 8;
+const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f"];
+const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
+const LIVES = [1, 2, 3, 5];
+/* ---------------- owner avatar ----------------
+   Only the person who knows OWNER_KEY (a Codespaces secret / environment variable,
+   never stored in the repo) can use the special sparkle duck. The key is compared
+   as a SHA-256 hash with a timing-safe check, wrong guesses are rate-limited, and
+   the key itself is never sent to other players. */
+const OWNER_KEY = process.env.OWNER_KEY || "";
+const sha256 = s => crypto.createHash("sha256").update(String(s)).digest();
+const OWNER_HASH = OWNER_KEY.length >= 16 ? sha256(OWNER_KEY) : null;
+if (OWNER_KEY && !OWNER_HASH) console.warn("OWNER_KEY is too short (16+ characters needed), so the owner avatar is off.");
+const failedOwner = new Map(); // ip -> { n, until }
+let failedGlobal = { n: 0, until: 0 };
+function clientIp(req) {
+  // The last X-Forwarded-For hop is added by the proxy in front of us (Codespaces), so it can't be faked.
+  const xff = String(req.headers["x-forwarded-for"] || "").split(",").map(s => s.trim()).filter(Boolean);
+  return xff[xff.length - 1] || req.socket.remoteAddress || "?";
+}
+function checkOwner(req, key) {
+  if (!OWNER_HASH || !key) return false;
+  const now = Date.now(), ip = clientIp(req);
+  const f = failedOwner.get(ip);
+  if ((f && f.n >= 5 && now < f.until) || (failedGlobal.n >= 30 && now < failedGlobal.until)) return false;
+  const ok = crypto.timingSafeEqual(sha256(key), OWNER_HASH);
+  if (ok) { failedOwner.delete(ip); return true; }
+  const rec = f && now < f.until ? f : { n: 0, until: now + 10 * 60e3 };
+  rec.n++; failedOwner.set(ip, rec);
+  if (now >= failedGlobal.until) failedGlobal = { n: 0, until: now + 10 * 60e3 };
+  failedGlobal.n++;
+  return false;
+}
+const SPECIAL_DUCK = { color: "#d97757", hat: "sparkle", special: true };
+
+function cleanDuck(d, isOwner = false) {
+  d = d || {};
+  if (d.special && isOwner) return Object.assign({}, SPECIAL_DUCK);
+  return {
+    color: DUCK_COLORS.includes(d.color) ? d.color : DUCK_COLORS[crypto.randomInt(DUCK_COLORS.length)],
+    hat: HATS.includes(d.hat) ? d.hat : "none"
+  };
+}
 
 /* ---------------- dictionary ---------------- */
 const WORDS = new Set(fs.readFileSync(path.join(ROOT, "words.txt"), "utf8").split("\n").filter(Boolean));
@@ -88,31 +130,32 @@ function newCode() {
   }
 }
 
-function createRoom(hostName) {
+function createRoom(hostName, duck, isOwner) {
   const code = newCode();
   const room = {
     code, hostId: null, phase: "lobby", createdAt: Date.now(), touched: Date.now(),
-    settings: { time: 8, speedUp: true, skipHard: false, startLetter: "random", inOrder: false, everyWord: false, autocorrect: true },
+    settings: { time: 8, lives: 3, speedUp: true, skipHard: false, startLetter: "random", inOrder: false, everyWord: false, autocorrect: true },
     players: [], letterIdx: 0, round: 1, turn: 0, turnLen: 8, turnSeq: 0, deadline: 0,
     used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0,
     tokens: new Map(), streams: new Map(), timer: null, checking: false
   };
   rooms.set(code, room);
-  const p = addPlayer(room, hostName);
+  const p = addPlayer(room, hostName, duck, isOwner);
   room.hostId = p.id;
   return { room, player: p };
 }
 
-function addPlayer(room, name) {
+function addPlayer(room, name, duck, isOwner = false) {
   const id = crypto.randomBytes(6).toString("hex");
   const token = crypto.randomBytes(16).toString("hex");
-  const p = { id, name: cleanName(name), color: COLORS[0], alive: true, words: 0, connected: false, token };
+  const d = cleanDuck(duck, isOwner);
+  const p = { id, name: cleanName(name), color: d.color, duck: d, owner: !!isOwner, alive: true, lives: room.settings.lives, words: 0, connected: false, token };
   room.players.push(p);
   room.tokens.set(token, id);
-  recolor(room);
   return p;
 }
-function recolor(room) { room.players.forEach((p, i) => { p.color = COLORS[i % COLORS.length]; }); }
+// Each player's colour is their duck's colour.
+function recolor(room) { room.players.forEach(p => { p.color = p.duck.color; }); }
 const playerByToken = (room, token) => room.players.find(p => p.id === room.tokens.get(token));
 function startIndex(s) {
   const ls = letterList(s.skipHard);
@@ -138,7 +181,7 @@ const letter = room => { const ls = letterList(room.settings.skipHard); return l
 function publicState(room) {
   return {
     code: room.code, hostId: room.hostId, phase: room.phase, settings: room.settings,
-    players: room.players.map(({ token, ...p }) => p),
+    players: room.players.map(({ token, owner, ...p }) => p),
     letter: letter(room),
     round: room.round, turn: room.turn, turnLen: room.turnLen, turnSeq: room.turnSeq, deadline: room.deadline,
     used: room.used, said: room.said, lastWord: room.lastWord, out: room.out, winner: room.winner, totalWords: room.totalWords,
@@ -178,15 +221,18 @@ function startTurn(room, fresh) {
   const ms = p.connected ? room.turnLen * 1000 : Math.min(room.turnLen * 1000, 3000);
   room.deadline = Date.now() + ms;
   const seq = room.turnSeq;
-  setTimer(room, ms + 250, () => { if (room.turnSeq === seq && room.phase === "play") eliminate(room, room.turn, p.connected ? "Time ran out." : "Left the game."); });
+  setTimer(room, ms + 250, () => { if (room.turnSeq === seq && room.phase === "play") eliminate(room, room.turn, p.connected ? "Time ran out." : "Left the game.", !p.connected); });
   if (!fresh) {} // turn change is broadcast by caller
   broadcast(room);
 }
 
-function eliminate(room, i, reason) {
+// Costs the player a life (or all of them when final, e.g. they left). The round ends
+// either way; they're only out of the game when no lives remain.
+function eliminate(room, i, reason, final = false) {
   clearTimeout(room.timer);
   const p = room.players[i];
-  p.alive = false;
+  p.lives = final ? 0 : Math.max(0, p.lives - 1);
+  if (p.lives === 0) p.alive = false;
   const left = room.players.filter(x => x.alive);
   if (left.length <= 1) {
     room.phase = "win";
@@ -194,7 +240,7 @@ function eliminate(room, i, reason) {
     broadcast(room);
     return;
   }
-  room.out = { id: p.id, name: p.name, reason, letter: letter(room), used: room.used };
+  room.out = { id: p.id, name: p.name, reason, letter: letter(room), used: room.used, livesLeft: p.lives, eliminated: !p.alive };
   room.turn = nextAlive(room.players, i);
   room.letterIdx = nextRoundLetter(room);
   room.round++;
@@ -234,6 +280,7 @@ async function act(room, p, body) {
       const s = body.settings || {};
       if ([5, 8, 12, 20].includes(s.time)) room.settings.time = s.time;
       if (typeof s.speedUp === "boolean") room.settings.speedUp = s.speedUp;
+      if (LIVES.includes(s.lives)) room.settings.lives = s.lives;
       if (typeof s.skipHard === "boolean") room.settings.skipHard = s.skipHard;
       if (s.startLetter === "random" || /^[A-Z]$/.test(s.startLetter)) room.settings.startLetter = s.startLetter;
       if (typeof s.everyWord === "boolean") room.settings.everyWord = s.everyWord;
@@ -251,9 +298,14 @@ async function act(room, p, body) {
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
       if (room.players.length < 2) return "You need at least 2 players.";
       for (const x of room.players.slice(MAX_PLAYERS)) removePlayer(room, x.id);
-      room.players.forEach(x => { x.alive = true; x.words = 0; });
+      room.players.forEach(x => { x.alive = true; x.words = 0; x.lives = room.settings.lives; });
       Object.assign(room, { deck: [], letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
       startIntro(room); return null;
+    }
+    case "duck": {
+      if (room.phase !== "lobby" && room.phase !== "win") return "You can change your duck between games.";
+      p.duck = cleanDuck(body.duck, p.owner); p.color = p.duck.color;
+      broadcast(room); return null;
     }
     case "typing": {
       // Live preview of what the current player is typing, shown to everyone else.
@@ -308,7 +360,7 @@ async function act(room, p, body) {
       else {
         p.connected = false; p.left = true;
         newHostIfNeeded(room);
-        if (room.phase === "play" && room.players[room.turn].id === p.id) eliminate(room, room.turn, "Left the game.");
+        if (room.phase === "play" && room.players[room.turn].id === p.id) eliminate(room, room.turn, "Left the game.", true);
         else broadcast(room);
       }
       return null;
@@ -345,6 +397,10 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(path.join(ROOT, "words.txt")).pipe(res);
     }
     if (p === "/api/health") return json(res, 200, { ok: true, words: WORDS.size });
+    if (p === "/api/owner-check" && req.method === "POST") {
+      const b = await readBody(req);
+      return json(res, 200, { ok: checkOwner(req, b.ownerKey) });
+    }
 
     if (p === "/api/check") {
       const w = String(url.searchParams.get("w") || "").trim().toLowerCase();
@@ -362,7 +418,7 @@ const server = http.createServer(async (req, res) => {
 
     if (p === "/api/create" && req.method === "POST") {
       const b = await readBody(req);
-      const { room, player } = createRoom(b.name);
+      const { room, player } = createRoom(b.name, b.duck, checkOwner(req, b.ownerKey));
       return json(res, 200, { code: room.code, id: player.id, token: player.token });
     }
 
@@ -373,7 +429,7 @@ const server = http.createServer(async (req, res) => {
       if (b.token && playerByToken(room, b.token)) { const me = playerByToken(room, b.token); return json(res, 200, { code: room.code, id: me.id, token: me.token }); }
       if (room.phase !== "lobby") return json(res, 409, { error: "That game already started. Wait for the next one!" });
       if (room.players.length >= 12) return json(res, 409, { error: "That game is full." });
-      const player = addPlayer(room, b.name);
+      const player = addPlayer(room, b.name, b.duck, checkOwner(req, b.ownerKey));
       broadcast(room);
       return json(res, 200, { code: room.code, id: player.id, token: player.token });
     }

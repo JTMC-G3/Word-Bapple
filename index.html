@@ -125,6 +125,49 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 .rec span { font-size: .8rem; color: var(--foam-dim); }
 .bot-tag { font-size: .65rem; font-weight: 800; border: 1.5px solid currentColor; border-radius: 999px; padding: 0 6px; margin-left: 4px; opacity: .7; }
 
+/* ducks */
+.duck { display: block; width: 100%; height: auto; overflow: visible; }
+.duck.flip { transform: scaleX(-1); }
+.mini { width: 34px; flex: none; }
+.duck-pick { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; }
+@media (max-width: 380px) { .duck-pick { grid-template-columns: 1fr; justify-items: center; } }
+.duck-preview { width: 96px; background: rgba(233,251,255,.06); border-radius: 18px; padding: 8px; }
+.duck-opts { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.swatches, .hats { display: flex; flex-wrap: wrap; gap: 6px; }
+.sw { width: 28px; height: 28px; border-radius: 50%; border: 3px solid transparent; background: var(--c); cursor: pointer; box-shadow: 0 0 0 1px rgba(0,0,0,.25) inset; }
+.sw[aria-pressed="true"] { border-color: var(--foam); }
+.hatbtn { width: 44px; height: 44px; padding: 3px; border-radius: 12px; border: 2px solid transparent; background: rgba(233,251,255,.07); cursor: pointer; }
+.hatbtn[aria-pressed="true"] { border-color: var(--sun); background: rgba(255,210,63,.12); }
+.hatbtn.special { background: rgba(217,119,87,.18); }
+.owner-box summary { cursor: pointer; }
+.owner-box form { display: flex; gap: 8px; margin-top: 8px; }
+
+/* the pond: ducks sitting in a circle around the letter */
+.pond { position: relative; width: min(100%, 420px); aspect-ratio: 1; max-width: 100%; margin: 0 auto; }
+.pond-center { position: absolute; left: 30%; top: 30%; width: 40%; height: 40%; }
+.pond .bubble { width: 100%; }
+.pond .letter { font-size: clamp(2.4rem, 11vw, 4.4rem); }
+.pond .secs { font-size: .8rem; padding: 0 8px; bottom: -2%; }
+.pointer { position: absolute; inset: 0; pointer-events: none; transition: transform .5s cubic-bezier(.3,1.3,.5,1); z-index: 2; }
+.pointer::after {
+  content: ""; position: absolute; left: 70.5%; top: 50%; transform: translateY(-50%);
+  border-left: 22px solid var(--sun); border-top: 13px solid transparent; border-bottom: 13px solid transparent;
+  filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
+}
+.seat { position: absolute; width: 22%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; transition: opacity .3s; z-index: 3; }
+.seat .nm { font-weight: 800; font-size: .78rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(6,36,58,.75); padding: 1px 8px; border-radius: 999px; }
+.seat.mine .nm { box-shadow: 0 0 0 2px var(--sun) inset; }
+.seat .av { width: 72%; }
+.seat.turn .nm { background: var(--foam); color: var(--ink); }
+.seat.turn .av { animation: bob .5s ease-in-out infinite alternate; }
+@keyframes bob { from { transform: translateY(0); } to { transform: translateY(-6px); } }
+.seat.out .av { filter: grayscale(1); opacity: .45; transform: rotate(180deg); }
+.seat.out .nm { text-decoration: line-through; opacity: .6; }
+.seat.away .av { opacity: .55; }
+.hearts { color: var(--coral); font-size: .8rem; line-height: 1; letter-spacing: 1px; }
+.hearts .gone { opacity: .25; }
+.win-duck { width: 120px; margin: 0 auto 6px; }
+
 /* lobby */
 .code-big { font-family: var(--display); font-size: clamp(2.6rem, 14vw, 3.6rem); letter-spacing: .18em; color: var(--sun); line-height: 1; text-align: center; }
 .games { display: flex; flex-direction: column; gap: 8px; }
@@ -345,6 +388,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <label class="opt" for="myName"><span class="label">Your name</span>
         <input class="field" id="myName" maxlength="16" placeholder="Your name" autocomplete="off">
       </label>
+      <div class="opt"><span class="label">Your duck</span><div class="duck-pick" id="joinDuckPick"></div></div>
       <button class="btn" id="createBtn" type="button">Create a game</button>
       <div class="opt">
         <span class="label">Or join with a code</span>
@@ -354,6 +398,17 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         </form>
       </div>
       <p class="msg" id="joinMsg" role="status" aria-live="polite"></p>
+      <details class="owner-box">
+        <summary class="small-note">Owner key</summary>
+        <form id="ownerForm" autocomplete="off">
+          <input class="field" id="ownerKey" type="password" placeholder="Paste your owner key" aria-label="Owner key">
+          <button class="btn small ghost" type="submit" style="flex:none">Save</button>
+        </form>
+        <div class="row" style="margin-top:8px;align-items:center">
+          <p class="small-note" id="ownerMsg" style="flex:1">Unlocks the owner-only sparkle duck on this device.</p>
+          <button class="icon-btn" id="forgetOwner" type="button" hidden>Forget key</button>
+        </div>
+      </details>
     </div>
     <div class="panel">
       <span class="label">Open games</span>
@@ -368,7 +423,17 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     <p class="muted" style="text-align:center">Friends open this page, tap Online and enter the code.</p>
     <span class="label">Players</span>
     <div class="players" id="lobbyPlayers"></div>
+    <details>
+      <summary class="label" style="cursor:pointer">Change your duck</summary>
+      <div class="duck-pick" id="lobbyDuckPick" style="margin-top:10px"></div>
+    </details>
     <div id="hostOpts" class="stack" style="gap:14px">
+      <div class="opt">
+        <span class="label">Lives each</span>
+        <div class="seg" id="onLivesSeg" role="group" aria-label="Lives each">
+          <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button>
+        </div>
+      </div>
       <div class="opt">
         <span class="label">Seconds per turn</span>
         <div class="seg" id="onTimeSeg" role="group" aria-label="Seconds per turn">
@@ -407,7 +472,12 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   <section id="play" class="stack" hidden>
     <div class="panel">
       <div class="roster" id="roster"></div>
-      <div class="stage">
+      <div class="pond" id="pond" hidden>
+        <div class="pointer" id="pointer"></div>
+        <div class="pond-center" id="pondCenter"></div>
+        <div id="seats"></div>
+      </div>
+      <div class="stage" id="stage">
         <div class="bubble">
           <svg viewBox="0 0 100 100" aria-hidden="true">
             <circle class="ring-bg" cx="50" cy="50" r="46"></circle>
@@ -476,6 +546,45 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   const screens = ["home", "setup", "solo", "onJoin", "lobby", "intro", "play", "out", "win"];
   const show = s => screens.forEach(id => { $(id).hidden = id !== s; });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /* ---------- ducks ---------- */
+  const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f"];
+  const DUCK_COLOR_NAMES = ["Yellow", "White", "Orange", "Pink", "Blue", "Green", "Purple", "Brown"];
+  const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
+  function shade(hex, amt) {
+    const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c * (1 + amt))));
+    return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`;
+  }
+  function hatSVG(hat) {
+    switch (hat) {
+      case "crown": return `<path d="M20 27 L22 13 L28 21 L34 10 L40 21 L46 13 L48 27 Z" fill="#ffc83d" stroke="#b8860b" stroke-width="1.5"/><circle cx="34" cy="17" r="2" fill="#ff6f61"/>`;
+      case "cap": return `<path d="M19 30 Q20 14 36 14 Q50 15 50 30 Z" fill="#ff6f61"/><path d="M19 30 Q8 31 6 34 Q16 35 24 32 Z" fill="#c9443a"/><circle cx="35" cy="14" r="2" fill="#c9443a"/>`;
+      case "bow": return `<path d="M34 22 L22 14 L23 30 Z" fill="#f78fb3"/><path d="M34 22 L46 14 L45 30 Z" fill="#f78fb3"/><circle cx="34" cy="22" r="4" fill="#e0679a"/>`;
+      case "party": return `<path d="M24 27 L36 2 L46 27 Z" fill="#7cc6ff"/><path d="M28 19 L42 19 M26 24 L44 24 M31 12 L40 12" stroke="#ffd23f" stroke-width="2.5"/><circle cx="36" cy="3" r="4" fill="#ff6f61"/>`;
+      case "tophat": return `<rect x="24" y="5" width="22" height="20" rx="2" fill="#1d1d26"/><rect x="18" y="24" width="34" height="5" rx="2" fill="#1d1d26"/><rect x="24" y="19" width="22" height="4" fill="#ff6f61"/>`;
+      case "flower": return `<g transform="translate(44 24)">${[0, 72, 144, 216, 288].map(a => `<ellipse cx="0" cy="-6" rx="4" ry="6" fill="#fff" transform="rotate(${a})"/>`).join("")}<circle r="4" fill="#ffc83d"/></g>`;
+      case "beanie": return `<path d="M18 30 Q18 11 34 11 Q50 11 50 30 Z" fill="#3ddc97"/><rect x="17" y="26" width="34" height="6" rx="3" fill="#1f9465"/><circle cx="34" cy="9" r="5" fill="#fff"/>`;
+      case "sparkle": // owner-only: a radiating burst
+        return `<g transform="translate(34 12)" stroke="#ffd7bf" stroke-width="3.2" stroke-linecap="round">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r1 = 3, r2 = i % 2 ? 8 : 12; return `<line x1="${(Math.cos(a) * r1).toFixed(1)}" y1="${(Math.sin(a) * r1).toFixed(1)}" x2="${(Math.cos(a) * r2).toFixed(1)}" y2="${(Math.sin(a) * r2).toFixed(1)}"/>`; }).join("")}</g><circle cx="34" cy="12" r="2.6" fill="#fff"/>`;
+      default: return "";
+    }
+  }
+  // A duck facing left. d = { color, hat, special }
+  function duckSVG(d, cls = "") {
+    d = d || { color: "#ffd23f", hat: "none" };
+    const c = d.special ? "#d97757" : (d.color || "#ffd23f"), dark = shade(c, -.2), line = "rgba(0,0,0,.18)";
+    return `<svg class="duck ${cls}" viewBox="0 -4 100 104" aria-hidden="true">
+      ${d.special ? `<circle cx="50" cy="55" r="46" fill="rgba(217,119,87,.22)"/>` : ""}
+      <path d="M82 60 L98 48 L93 72 Z" fill="${c}" stroke="${line}" stroke-width="1.5"/>
+      <ellipse cx="55" cy="70" rx="34" ry="22" fill="${c}" stroke="${line}" stroke-width="1.5"/>
+      <path d="M48 66 Q62 56 78 66 Q68 82 50 76 Z" fill="${dark}"/>
+      <circle cx="34" cy="42" r="18" fill="${c}" stroke="${line}" stroke-width="1.5"/>
+      <path d="M18 42 Q7 43 3 48 Q11 53 20 50 Z" fill="#ff9f1c" stroke="#d97706" stroke-width="1"/>
+      <circle cx="29" cy="38" r="3.4" fill="#062031"/><circle cx="30.2" cy="36.8" r="1.1" fill="#fff"/>
+      <ellipse cx="24" cy="48" rx="3.5" ry="2" fill="rgba(255,111,97,.35)"/>
+      ${hatSVG(d.special ? "sparkle" : d.hat)}
+    </svg>`;
+  }
+
   const store = {
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -751,6 +860,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
   function beginPlay() {
     show("play");
+    useStage();
     $("typeForm").hidden = G.cfg.mode === "say";
     $("sayBox").hidden = G.cfg.mode !== "say";
     $("turnActions").hidden = false; $("challengeBtn").hidden = solo();
@@ -881,6 +991,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   });
 
   function clearBot() { if (G && G.botT) { G.botT.forEach(clearTimeout); G.botT = []; } }
+
+  // The letter bubble lives in #stage for local games and in the pond for online games.
+  const bubbleEl = document.querySelector("#stage .bubble");
+  function useStage() { $("stage").appendChild(bubbleEl); $("stage").hidden = false; $("pond").hidden = true; $("roster").hidden = false; }
+  function usePond() { $("pondCenter").appendChild(bubbleEl); $("stage").hidden = true; $("pond").hidden = false; $("roster").hidden = true; }
 
   /* ================= SINGLE PLAYER ================= */
   const Solo = (() => {
@@ -1055,6 +1170,64 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     $("myName").value = store.get("wb-myname", "");
     $("myName").oninput = () => store.set("wb-myname", $("myName").value);
     const nameOf = () => $("myName").value.trim() || "Player";
+
+    /* --- my duck --- */
+    let myDuck = store.get("wb-duck", null) || { color: DUCK_COLORS[randInt(DUCK_COLORS.length)], hat: "none" };
+    let ownerKey = store.get("wb-owner-key", "");
+    let ownerOk = false;
+    if (!myDuck.color) myDuck.color = DUCK_COLORS[0];
+    if (!myDuck.hat) myDuck.hat = "none";
+    function renderDuckPickers() {
+      for (const id of ["joinDuckPick", "lobbyDuckPick"]) {
+        const box = $(id);
+        const sp = !!myDuck.special && ownerOk;
+        box.innerHTML = `<div class="duck-preview">${duckSVG(sp ? myDuck : Object.assign({}, myDuck, { special: false }))}</div>
+          <div class="duck-opts">
+            <div class="swatches">${DUCK_COLORS.map((c, i) => `<button type="button" class="sw" style="--c:${c}" data-color="${c}" aria-label="${DUCK_COLOR_NAMES[i]}" aria-pressed="${!sp && myDuck.color === c}"></button>`).join("")}</div>
+            <div class="hats">${HATS.map(h => `<button type="button" class="hatbtn" data-hat="${h}" aria-label="${h === "none" ? "No hat" : h}" title="${h === "none" ? "No hat" : h}" aria-pressed="${!sp && myDuck.hat === h}">${duckSVG({ color: myDuck.color, hat: h })}</button>`).join("")}${ownerOk ? `<button type="button" class="hatbtn special" data-special="1" aria-label="Owner sparkle duck" title="Owner sparkle duck" aria-pressed="${sp}">${duckSVG({ special: true })}</button>` : ""}</div>
+          </div>`;
+      }
+    }
+    function setDuck(d) {
+      myDuck = d; store.set("wb-duck", d); renderDuckPickers();
+      if (session && S && (S.phase === "lobby" || S.phase === "win")) act({ type: "duck", duck: duckToSend() });
+    }
+    for (const id of ["joinDuckPick", "lobbyDuckPick"]) {
+      $(id).addEventListener("click", e => {
+        const b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.special) setDuck({ color: myDuck.color, hat: myDuck.hat, special: true });
+        else if (b.dataset.color) setDuck({ color: b.dataset.color, hat: myDuck.hat });
+        else if (b.dataset.hat) setDuck({ color: myDuck.color, hat: b.dataset.hat });
+      });
+    }
+    const duckToSend = () => myDuck.special && ownerOk ? { special: true } : { color: myDuck.color, hat: myDuck.hat };
+
+    /* --- owner key (checked by the server, never trusted locally) --- */
+    function syncOwnerUi(msg) {
+      $("forgetOwner").hidden = !ownerKey;
+      $("ownerMsg").textContent = msg || (ownerOk ? "Owner key accepted. The sparkle duck is unlocked." : "Unlocks the owner-only sparkle duck on this device.");
+      renderDuckPickers();
+    }
+    async function verifyOwner(key) {
+      try { const j = await api("api/owner-check", { ownerKey: key }); return !!j.ok; } catch { return false; }
+    }
+    serverReady.then(async ok => { if (ok && ownerKey) { ownerOk = await verifyOwner(ownerKey); syncOwnerUi(ownerOk ? null : "Saved owner key didn't work."); } else syncOwnerUi(); });
+    $("ownerForm").onsubmit = async e => {
+      e.preventDefault();
+      const key = $("ownerKey").value.trim();
+      if (!key) return;
+      $("ownerMsg").textContent = "Checking…";
+      if (await verifyOwner(key)) {
+        ownerKey = key; ownerOk = true; store.set("wb-owner-key", key); $("ownerKey").value = "";
+        setDuck({ color: myDuck.color, hat: myDuck.hat, special: true });
+        syncOwnerUi();
+      } else syncOwnerUi("That key didn't work. (Too many wrong tries locks it for 10 minutes.)");
+    };
+    $("forgetOwner").onclick = () => {
+      ownerKey = ""; ownerOk = false; store.set("wb-owner-key", "");
+      if (myDuck.special) setDuck({ color: myDuck.color, hat: myDuck.hat });
+      syncOwnerUi("Owner key removed from this device.");
+    };
     const joinMsg = (t, ok) => { $("joinMsg").textContent = t; $("joinMsg").classList.toggle("ok", !!ok); };
 
     async function api(path, body) {
@@ -1070,7 +1243,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     }
 
     async function open() {
-      show("onJoin"); joinMsg("");
+      show("onJoin"); joinMsg(""); renderDuckPickers();
       const saved = store.get("wb-session", null);
       if (saved) {
         try { const j = await api("api/join", { code: saved.code, token: saved.token }); return connect(j); }
@@ -1096,7 +1269,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     $("createBtn").onclick = async () => {
       $("createBtn").disabled = true; joinMsg("Creating…", true);
       try {
-        connect(await api("api/create", { name: nameOf() }));
+        connect(await api("api/create", { name: nameOf(), duck: duckToSend(), ownerKey: ownerOk ? ownerKey : undefined }));
         const saved = migrateLetters(store.get("wb-online-settings", null));
         if (saved) act({ type: "settings", settings: saved });
       }
@@ -1108,7 +1281,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       code = String(code || "").trim().toUpperCase();
       if (!/^[A-Z]{4}$/.test(code)) return joinMsg("Codes are 4 letters.");
       joinMsg("Joining…", true);
-      try { connect(await api("api/join", { code, name: nameOf() })); }
+      try { connect(await api("api/join", { code, name: nameOf(), duck: duckToSend(), ownerKey: ownerOk ? ownerKey : undefined })); }
       catch (e) { joinMsg(e.message); }
     }
 
@@ -1166,6 +1339,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
     // host settings
     const sendSettings = patch => act({ type: "settings", settings: Object.assign({}, S.settings, patch) });
+    const syncLives = bindSeg("onLivesSeg", () => S ? S.settings.lives : 3, v => isHost() && sendSettings({ lives: +v }));
     const syncTime = bindSeg("onTimeSeg", () => S ? S.settings.time : 8, v => isHost() && sendSettings({ time: +v }));
     $("onSpeedUp").onchange = e => sendSettings({ speedUp: e.target.checked });
     $("onSkipHard").onchange = e => sendSettings({ skipHard: e.target.checked });
@@ -1187,10 +1361,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         $("lobbyCode").textContent = S.code;
         const host = isHost();
         $("lobbyPlayers").innerHTML = S.players.map(p =>
-          `<div class="prow"><span class="dot" style="background:${p.color}"></span><span style="flex:1;font-weight:800">${esc(p.name)}${p.id === me ? '<span class="you">you</span>' : ""}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ""}</span>${host && p.id !== me ? `<button class="x" type="button" data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">&times;</button>` : ""}</div>`).join("");
+          `<div class="prow"><span class="mini">${duckSVG(p.duck)}</span><span style="flex:1;font-weight:800">${esc(p.name)}${p.id === me ? '<span class="you">you</span>' : ""}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ""}</span>${host && p.id !== me ? `<button class="x" type="button" data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">&times;</button>` : ""}</div>`).join("");
         $("lobbyPlayers").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => act({ type: "kick", id: b.dataset.kick }));
         $("hostOpts").querySelectorAll("button, input, select").forEach(el => { el.disabled = !host; });
-        syncTime();
+        syncTime(); syncLives();
         $("onSpeedUp").checked = S.settings.speedUp; $("onSkipHard").checked = S.settings.skipHard;
         $("onEveryWord").checked = !!S.settings.everyWord; $("onAutoFix").checked = S.settings.autocorrect !== false; $("onStartLetter").value = S.settings.startLetter || "random";
         $("onInOrder").checked = !!S.settings.inOrder;
@@ -1230,6 +1404,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         showOut({ letter: o.letter, name: o.id === me ? "You" : o.name, reason: o.reason, words: tmp.innerHTML, left,
                   nextLabel: `Next: ${S.letter}, ${S.players[S.turn].id === me ? "you start" : S.players[S.turn].name + " starts"}`, canNext: false });
         if (o.id === me) $("outText").innerHTML = `<em>You</em> are out!`;
+        if (!o.eliminated) {
+          $("outText").innerHTML = `<em>${o.id === me ? "You" : esc(o.name)}</em> lost a life!`;
+          $("outReason").textContent = `${o.reason} ${o.livesLeft} ${o.livesLeft === 1 ? "life" : "lives"} left.`;
+        }
+        $("outText").insertAdjacentHTML("afterbegin", `<div class="win-duck" style="width:90px">${duckSVG(byId(o.id).duck)}</div>`);
         sfx.out();
         try { navigator.vibrate && navigator.vibrate(200); } catch {}
         return;
@@ -1237,7 +1416,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
       if (S.phase === "win" && changed) {
         const w = byId(S.winner);
-        showWin(S.winner === me ? `<em>You</em> win!` : `<em>${esc(w.name)}</em> wins!`,
+        showWin(`<div class="win-duck">${duckSVG(w.duck)}</div>` + (S.winner === me ? `<em>You</em> win!` : `<em>${esc(w.name)}</em> wins!`),
           `Made it through ${S.round} ${S.round === 1 ? "round" : "rounds"}. ${S.totalWords} ${S.totalWords === 1 ? "word" : "words"} said in total.`,
           isHost() ? "Back to the lobby" : null);
         if (!isHost()) $("winStats").textContent += " Waiting for the host to start another game.";
@@ -1250,7 +1429,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       const mine = cur.id === me;
       const meP = S.players.find(p => p.id === me);
       if (roundChanged) {
-        show("play");
+        show("play"); usePond();
         $("typeForm").hidden = false; $("sayBox").hidden = true; $("challengeBtn").hidden = true;
         shownLetter = null;
         $("wordsLabel").textContent = S.settings.everyWord ? "Words this round" : `Words on ${S.letter}`;
@@ -1275,7 +1454,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
           if (!S.lastWord) setMsg("You go first!", true);
         }
       }
-      renderRoster(S.players, S.turn, me);
+      renderPond();
       $("turnLabel").textContent = mine ? "Your turn" : (meP && meP.alive ? "Their turn" : "You're out, watching");
       $("turnName").textContent = cur.name;
       $("turnName").style.color = cur.color;
@@ -1288,6 +1467,27 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         const s = Math.ceil(left / 1000);
         if (S.players[S.turn].id === me && s <= 3 && s > 0 && s !== lastTickS) { lastTickS = s; sfx.tick(); }
       }, 50);
+    }
+
+    // Ducks sit in a circle, you at the bottom; the arrow on the letter points at whoever's turn it is.
+    let pointerAngle = null;
+    function renderPond() {
+      const ps = S.players, n = ps.length;
+      let mi = ps.findIndex(p => p.id === me); if (mi < 0) mi = 0;
+      const angleOf = i => 90 + (i - mi) * 360 / n;
+      const maxLives = S.settings.lives || 1;
+      $("seats").innerHTML = ps.map((p, i) => {
+        const a = angleOf(i) * Math.PI / 180, x = 50 + 38 * Math.cos(a), y = 50 + 38 * Math.sin(a);
+        const flip = x < 49; // ducks face the middle
+        const hearts = maxLives > 1 ? `<div class="hearts" aria-label="${p.lives} lives">${Array.from({ length: maxLives }, (_, k) => `<span class="${k < p.lives ? "" : "gone"}">♥</span>`).join("")}</div>` : "";
+        const cls = ["seat", i === S.turn && p.alive ? "turn" : "", p.alive ? "" : "out", p.id === me ? "mine" : "", p.connected === false && p.alive ? "away" : ""].join(" ");
+        return `<div class="${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="nm" title="${esc(p.name)}${p.id === me ? " (you)" : ""}">${esc(p.name)}</div><div class="av">${duckSVG(p.duck, flip ? "flip" : "")}</div>${hearts}</div>`;
+      }).join("");
+      // rotate the arrow the short way round, keeping the angle continuous
+      const target = angleOf(S.turn);
+      if (pointerAngle === null) pointerAngle = target;
+      else { const d = ((target - pointerAngle) % 360 + 540) % 360 - 180; pointerAngle += d; }
+      $("pointer").style.transform = `rotate(${pointerAngle}deg)`;
     }
 
     // Send what I'm typing so others can watch, at most ~12 times a second.

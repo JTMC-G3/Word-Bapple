@@ -1314,7 +1314,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     }
     const duckToSend = () => myDuck.special && ownerOk ? { special: true } : { color: myDuck.color, hat: myDuck.hat };
 
-    /* --- owner key (checked by the server, never trusted locally) --- */
+    /* --- owner password (checked by the server, never trusted locally) --- */
     function syncOwnerUi(msg) {
       $("forgetOwner").hidden = !ownerKey;
       $("ownerMsg").textContent = msg || (ownerOk ? "Owner password accepted. The sparkle duck is unlocked." : "Unlocks the owner-only sparkle duck on this device.");

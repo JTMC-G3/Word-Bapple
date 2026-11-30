@@ -30,7 +30,7 @@ Survival has an online leaderboard (top 20 shown, top 50 kept). Turn on **Ranked
 - **Refereed by the server.** In a ranked run, the server picks the letters, runs the clock and checks every word. The browser never reports a score, so nobody can post a fake one.
 - **Same rules for everyone.** Ranked runs use the standard rules: 8 seconds to start, 0.4s faster per word (3s minimum), a random letter every 3 words, and autocorrect on. Custom-settings runs still work, but they don't count.
 - **Saved to disk.** Scores are saved to `leaderboard.json` next to the server. It's git-ignored, and you can set `LEADERBOARD_FILE` to keep it elsewhere. It lasts as long as the Codespace does, so deleting the Codespace clears the board.
-- **Owner moderation.** The owner (with the owner key saved) sees an × next to each score to remove it.
+- **Owner moderation.** The owner (with the owner password saved) sees an × next to each score to remove it.
 - **Limits.** Starting runs is rate-limited. A program that types dictionary words automatically could still play a run, which no web game can fully stop. Owner moderation is the backstop.
 
 ## Online: ducks, the circle and lives

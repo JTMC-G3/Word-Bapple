@@ -38,24 +38,26 @@ Survival has an online leaderboard (top 20 shown, top 50 kept). Turn on **Ranked
 - **The circle**: during play, everyone's duck sits in a circle with their name above it, and you sit at the bottom. The letter sits in the middle with an arrow that swings to point at whoever's turn it is.
 - **Lives**: the host picks 1, 2, 3 or 5 lives each (default 3). Running out of time or pressing **I'm stuck** costs a life and ends the round, and a new letter starts. You're out when your last life is gone. Hearts under each duck show lives left.
 
-## Owner-only sparkle duck
-One special avatar (a coral duck with a sparkle burst) can only be used by whoever knows the server's owner key.
+## Owner password (sparkle duck + leaderboard moderation)
+Whoever knows the owner password gets the special avatar (a coral duck with a sparkle burst) and can remove leaderboard scores.
 
-1. Make a long random key:
-   ```sh
-   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
-   ```
-2. Save it as a **Codespaces secret** named `OWNER_KEY` (GitHub → Settings → Codespaces → Secrets, and give this repository access). Then rebuild or restart the Codespace. Elsewhere, set the `OWNER_KEY` environment variable before `npm start`.
-3. In the game, open **Online → Owner key**, paste the key and tap **Save**. The sparkle duck appears in your duck options.
+**Set or change it** in your Codespace terminal:
+```sh
+npm run set-password
+```
+Type a password (12+ characters recommended) twice. Then commit and push `owner.json`, and restart the server. To turn it off, run `npm run set-password -- --remove`.
 
-How it stays yours:
-- The key is never in the code or the repo.
-- The server compares it with a timing-safe hash check.
-- Wrong guesses are rate-limited (5 per device and 30 total per 10 minutes).
-- Other players only ever see "special duck", never the key.
-- The server refuses the special duck to anyone without the key, even if they edit the page or call the API directly.
-- The key is saved in your browser, so tap **Forget key** on any device you don't own.
-- Keys shorter than 16 characters are ignored.
+**Use it**: in the game, open **Online → Owner password**, type it and tap **Save**. The sparkle duck appears in your duck options, and an × appears next to leaderboard scores.
+
+How it stays safe even though this repo is public:
+- `owner.json` never contains the password, only a salted **scrypt hash**. The server can check a password against it, but the hash can't be turned back into the password. A long password is still important, since anyone can try guessing offline against the hash.
+- Checks are timing-safe.
+- Wrong guesses are rate-limited: 5 per device and 30 total per 10 minutes.
+- Other players never see the password.
+- The server refuses the special duck to anyone without it, even if they edit the page or call the API directly.
+- The password is remembered in your browser, so tap **Forget password** on devices you don't own.
+
+(Advanced: an `OWNER_KEY` environment variable also works as the password, if you'd rather not commit anything.)
 
 ## Watching other players
 In online games everyone sees the current player's word appear live as they type. If the word breaks a rule (wrong first letter, not letters only, or already said) it turns red for everyone and **Go** stays locked. If they submit a word that isn't real, everyone sees it rejected, and the player has to try again before the clock runs out.

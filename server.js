@@ -17,15 +17,37 @@ const MAX_PLAYERS = 8;
 const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f"];
 const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
 const LIVES = [1, 2, 3, 5];
-/* ---------------- owner avatar ----------------
-   Only the person who knows OWNER_KEY (a Codespaces secret / environment variable,
-   never stored in the repo) can use the special sparkle duck. The key is compared
-   as a SHA-256 hash with a timing-safe check, wrong guesses are rate-limited, and
-   the key itself is never sent to other players. */
-const OWNER_KEY = process.env.OWNER_KEY || "";
+/* ---------------- owner password ----------------
+   Only the person who knows the owner password can use the special sparkle duck and
+   remove leaderboard scores. The repo is public, so the password itself is never
+   stored: owner.json holds a salted scrypt hash made by `npm run set-password`.
+   Checks are timing-safe, wrong guesses are rate-limited, and the password is never
+   sent to other players. (An OWNER_KEY environment variable also works, if set.) */
 const sha256 = s => crypto.createHash("sha256").update(String(s)).digest();
-const OWNER_HASH = OWNER_KEY.length >= 16 ? sha256(OWNER_KEY) : null;
-if (OWNER_KEY && !OWNER_HASH) console.warn("OWNER_KEY is too short (16+ characters needed), so the owner avatar is off.");
+const OWNER_FILE = path.join(ROOT, "owner.json");
+let OWNER_SCRYPT = null; // { N, r, p, salt, hash }
+try {
+  const m = /^scrypt:(\d+):(\d+):(\d+):([A-Za-z0-9+/=]+):([A-Za-z0-9+/=]+)$/.exec(JSON.parse(fs.readFileSync(OWNER_FILE, "utf8")).password || "");
+  if (m) OWNER_SCRYPT = { N: +m[1], r: +m[2], p: +m[3], salt: Buffer.from(m[4], "base64"), hash: Buffer.from(m[5], "base64") };
+} catch {}
+const OWNER_ENV = process.env.OWNER_KEY || "";
+const OWNER_ENV_HASH = OWNER_ENV.length >= 8 ? sha256(OWNER_ENV) : null;
+const ownerConfigured = () => !!(OWNER_SCRYPT || OWNER_ENV_HASH);
+console.log(ownerConfigured() ? "Owner password is set." : "No owner password set (run: npm run set-password).");
+const ownerOkCache = new Set(); // sha256 of passwords already verified, so scrypt runs once
+function passwordMatches(key) {
+  const digest = sha256(key), tag = digest.toString("hex");
+  if (ownerOkCache.has(tag)) return true;
+  let ok = false;
+  if (OWNER_ENV_HASH && crypto.timingSafeEqual(digest, OWNER_ENV_HASH)) ok = true;
+  if (!ok && OWNER_SCRYPT) {
+    const { N, r, p, salt, hash } = OWNER_SCRYPT;
+    const got = crypto.scryptSync(String(key), salt, hash.length, { N, r, p, maxmem: 256 * N * r });
+    ok = crypto.timingSafeEqual(got, hash);
+  }
+  if (ok) ownerOkCache.add(tag);
+  return ok;
+}
 const failedOwner = new Map(); // ip -> { n, until }
 let failedGlobal = { n: 0, until: 0 };
 function clientIp(req) {
@@ -34,11 +56,11 @@ function clientIp(req) {
   return xff[xff.length - 1] || req.socket.remoteAddress || "?";
 }
 function checkOwner(req, key) {
-  if (!OWNER_HASH || !key) return false;
+  if (!ownerConfigured() || !key || String(key).length > 200) return false;
   const now = Date.now(), ip = clientIp(req);
   const f = failedOwner.get(ip);
   if ((f && f.n >= 5 && now < f.until) || (failedGlobal.n >= 30 && now < failedGlobal.until)) return false;
-  const ok = crypto.timingSafeEqual(sha256(key), OWNER_HASH);
+  const ok = passwordMatches(key);
   if (ok) { failedOwner.delete(ip); return true; }
   const rec = f && now < f.until ? f : { n: 0, until: now + 10 * 60e3 };
   rec.n++; failedOwner.set(ip, rec);

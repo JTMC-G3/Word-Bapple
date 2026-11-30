@@ -422,14 +422,14 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       </div>
       <p class="msg" id="joinMsg" role="status" aria-live="polite"></p>
       <details class="owner-box">
-        <summary class="small-note">Owner key</summary>
+        <summary class="small-note">Owner password</summary>
         <form id="ownerForm" autocomplete="off">
-          <input class="field" id="ownerKey" type="password" placeholder="Paste your owner key" aria-label="Owner key">
+          <input class="field" id="ownerKey" type="password" placeholder="Owner password" aria-label="Owner password">
           <button class="btn small ghost" type="submit" style="flex:none">Save</button>
         </form>
         <div class="row" style="margin-top:8px;align-items:center">
           <p class="small-note" id="ownerMsg" style="flex:1">Unlocks the owner-only sparkle duck on this device.</p>
-          <button class="icon-btn" id="forgetOwner" type="button" hidden>Forget key</button>
+          <button class="icon-btn" id="forgetOwner" type="button" hidden>Forget password</button>
         </div>
       </details>
     </div>
@@ -1317,13 +1317,13 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     /* --- owner key (checked by the server, never trusted locally) --- */
     function syncOwnerUi(msg) {
       $("forgetOwner").hidden = !ownerKey;
-      $("ownerMsg").textContent = msg || (ownerOk ? "Owner key accepted. The sparkle duck is unlocked." : "Unlocks the owner-only sparkle duck on this device.");
+      $("ownerMsg").textContent = msg || (ownerOk ? "Owner password accepted. The sparkle duck is unlocked." : "Unlocks the owner-only sparkle duck on this device.");
       renderDuckPickers();
     }
     async function verifyOwner(key) {
       try { const j = await api("api/owner-check", { ownerKey: key }); return !!j.ok; } catch { return false; }
     }
-    serverReady.then(async ok => { if (ok && ownerKey) { ownerOk = await verifyOwner(ownerKey); syncOwnerUi(ownerOk ? null : "Saved owner key didn't work."); } else syncOwnerUi(); });
+    serverReady.then(async ok => { if (ok && ownerKey) { ownerOk = await verifyOwner(ownerKey); syncOwnerUi(ownerOk ? null : "Your saved owner password didn't work."); } else syncOwnerUi(); });
     $("ownerForm").onsubmit = async e => {
       e.preventDefault();
       const key = $("ownerKey").value.trim();
@@ -1333,12 +1333,12 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         ownerKey = key; ownerOk = true; store.set("wb-owner-key", key); $("ownerKey").value = "";
         setDuck({ color: myDuck.color, hat: myDuck.hat, special: true });
         syncOwnerUi();
-      } else syncOwnerUi("That key didn't work. (Too many wrong tries locks it for 10 minutes.)");
+      } else syncOwnerUi("That password didn't work. (Too many wrong tries locks it for 10 minutes.)");
     };
     $("forgetOwner").onclick = () => {
       ownerKey = ""; ownerOk = false; store.set("wb-owner-key", "");
       if (myDuck.special) setDuck({ color: myDuck.color, hat: myDuck.hat });
-      syncOwnerUi("Owner key removed from this device.");
+      syncOwnerUi("Owner password removed from this device.");
     };
     const joinMsg = (t, ok) => { $("joinMsg").textContent = t; $("joinMsg").classList.toggle("ok", !!ok); };
 

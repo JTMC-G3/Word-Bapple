@@ -1,4 +1,4 @@
-# Word Bapple
+# Word Quackle
 
 A party word game. Go around the circle naming words that start with the letter in the bubble. If you run out of time, you're out, and the next round starts on a new random letter. Last player standing wins.
 

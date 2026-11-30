@@ -1,4 +1,4 @@
-// Word Bapple game server. No dependencies: run `node server.js` (Node 18+).
+// Word Quackle game server. No dependencies: run `node server.js` (Node 18+).
 // Serves the game page, runs online rooms (Server-Sent Events + JSON POSTs),
 // and checks words against a bundled word list, falling back to the Free Dictionary API.
 "use strict";
@@ -484,4 +484,4 @@ setInterval(() => {
   for (const [code, r] of rooms) if (Date.now() - r.touched > 3 * 3600e3 && !r.streams.size) { clearTimeout(r.timer); rooms.delete(code); }
 }, 600e3).unref();
 
-if (require.main === module) server.listen(PORT, () => console.log(`Word Bapple running on http://localhost:${PORT}`));
+if (require.main === module) server.listen(PORT, () => console.log(`Word Quackle running on http://localhost:${PORT}`));

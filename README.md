@@ -70,11 +70,20 @@ How it stays safe even though this repo is public:
 In online games everyone sees the current player's word appear live as they type. If the word breaks a rule (wrong first letter, not letters only, or already said) it turns red for everyone and **Go** stays locked. If they submit a word that isn't real, everyone sees it rejected, and the player has to try again before the clock runs out.
 
 ## Dictionary
-Every mode (online, same room, single player and ranked runs) checks words with the same server-side function, so a word that works in one mode works in all of them. Words are checked on the server, so nobody can sneak in a made-up word:
-1. First against `words.txt`, a bundled list of 274,000 English words. This is instant.
-2. Words not on that list are looked up with the [Free Dictionary API](https://dictionaryapi.dev/), so newer or rarer words can still count. Results are cached.
+Every mode (online, same room, single player and ranked runs) checks words with the same server-side function, so a word that works in one mode works in all of them. There's no swear filter for players: any real word counts.
 
-If the API can't be reached, only words on the bundled list count. Set `DICT_API=off` to use only the list.
+1. **`words.txt`**: about 277,000 English words, checked instantly. It combines the [`word-list`](https://github.com/sindresorhus/word-list) package with the extra words from [SCOWL](http://wordlist.aspell.net/), plus any you add yourself.
+2. If a word isn't in that list, the server asks two online dictionaries at the same time and counts the word if either knows it:
+   - the [Free Dictionary API](https://dictionaryapi.dev/)
+   - [Wiktionary](https://en.wiktionary.org/), which has lots of slang like "butthole" and "yeet". A word only counts if it has an English entry.
+
+   Results are cached.
+
+If both online dictionaries can't be reached, only `words.txt` counts. Set `DICT_API=off` to use only the list.
+
+**Clock fairness:** if your time runs out while your word is still being checked, the game waits for the answer. A real word counts as normal. You only lose a life (or your run) if it turns out not to be a word.
+
+**Bots stay clean:** single-player bots pick their words from `words.txt` minus everything in `bot-blocklist.txt` (swears and slurs). Edit that file to change what bots won't say; `fuck*` blocks every word starting with "fuck". Restart the server afterwards.
 
 ## Autocorrect
 Autocorrect is deliberately small. It only fixes two common slips:
@@ -97,4 +106,4 @@ Options:
 - **Random new letter after every word**: every time someone says a word, the letter jumps to a random new one (never the same letter twice in a row). 
 - Seconds per turn, a clock that speeds up every word, and skipping Q/X/Z. In same-room mode you can also choose **Say it** (say the word out loud and tap) and use **Challenge** to vote out a fake word.
 
-The word list comes from the [`word-list`](https://github.com/sindresorhus/word-list) package (MIT license, see `WORDS-LICENSE.txt`).
+The word list comes from the [`word-list`](https://github.com/sindresorhus/word-list) package (MIT license, see `WORDS-LICENSE.txt`) and [SCOWL](http://wordlist.aspell.net/) (see `SCOWL-LICENSE.txt`).

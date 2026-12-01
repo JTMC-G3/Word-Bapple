@@ -86,21 +86,54 @@ const apiCache = new Map(); // word -> boolean
 const DICT_API = process.env.DICT_API || "https://api.dictionaryapi.dev/api/v2/entries/en/";
 console.log(`Loaded ${WORDS.size.toLocaleString()} words.`);
 
+// Second online dictionary: Wiktionary, which knows lots of slang. A word counts if it has an English entry.
+const WIKT_API = process.env.WIKT_API || "https://en.wiktionary.org/api/rest_v1/page/definition/";
+// Asks one online dictionary: true = real word, false = not a word, null = couldn't tell.
+async function askDictionary(url, isMatch) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(2500), headers: { "User-Agent": "WordQuackle/1.0 (word game)", Accept: "application/json" } });
+    if (r.status === 404) return false;
+    if (r.ok) return await isMatch(r);
+  } catch {}
+  return null;
+}
 async function isRealWord(w) {
   if (WORDS.has(w)) return { ok: true, source: "list" };
   if (apiCache.has(w)) return { ok: apiCache.get(w), source: "api" };
   if (DICT_API === "off") return { ok: false, source: "list" };
+  const enc = encodeURIComponent(w);
+  const asks = [
+    askDictionary(DICT_API + enc, async () => true),
+    askDictionary(WIKT_API + enc, async r => { const j = await r.json(); return Array.isArray(j.en) && j.en.length > 0; })
+  ];
+  // Ask both at once; stop as soon as either says it's a real word.
+  const answers = await new Promise(resolve => {
+    const out = [], n = asks.length; let done = 0;
+    asks.forEach((a, i) => a.then(v => { out[i] = v; if (v === true) resolve([true]); else if (++done === n) resolve(out); }));
+  });
+  const ok = answers.includes(true);
+  if (!ok && answers.every(v => v === null)) return { ok: false, source: "unavailable" }; // both down: trust the list only
+  if (apiCache.size > 20000) apiCache.clear();
+  apiCache.set(w, ok);
+  return { ok, source: "api" };
+}
+
+/* Bots pick from the word list minus swears and slurs (players can still use any real word).
+   bot-blocklist.txt: one entry per line; "stem*" blocks every word starting with stem. */
+let BOT_WORDS_TXT = "";
+function buildBotWords() {
+  let exact = new Set(), stems = [];
   try {
-    const r = await fetch(DICT_API + encodeURIComponent(w), { signal: AbortSignal.timeout(2500) });
-    if (r.status === 200 || r.status === 404) {
-      const ok = r.status === 200;
-      if (apiCache.size > 20000) apiCache.clear();
-      apiCache.set(w, ok);
-      return { ok, source: "api" };
+    for (const line of fs.readFileSync(path.join(ROOT, "bot-blocklist.txt"), "utf8").split("\n")) {
+      const t = line.trim().toLowerCase();
+      if (!t || t.startsWith("#")) continue;
+      if (t.endsWith("*")) stems.push(t.slice(0, -1)); else exact.add(t);
     }
   } catch {}
-  return { ok: false, source: "unavailable" }; // API down: trust the list only
+  const clean = [...WORDS].filter(w => !exact.has(w) && !stems.some(s => w.startsWith(s)));
+  BOT_WORDS_TXT = clean.join("\n") + "\n";
 }
+buildBotWords();
 
 /* ---------------- autocorrect ----------------
    Deliberately small: only fixes two classic slips, and only when exactly one
@@ -260,7 +293,12 @@ function startTurn(room, fresh) {
   const ms = p.connected ? room.turnLen * 1000 : Math.min(room.turnLen * 1000, 3000);
   room.deadline = Date.now() + ms;
   const seq = room.turnSeq;
-  setTimer(room, ms + 250, () => { if (room.turnSeq === seq && room.phase === "play") eliminate(room, room.turn, p.connected ? "Time ran out." : "Left the game.", !p.connected); });
+  setTimer(room, ms + 250, () => {
+    if (room.turnSeq !== seq || room.phase !== "play") return;
+    // Out of time while their word is still being checked: wait for the answer before deciding.
+    if (room.checking) { room.expiredSeq = seq; return; }
+    eliminate(room, room.turn, p.connected ? "Time ran out." : "Left the game.", !p.connected);
+  });
   if (!fresh) {} // turn change is broadcast by caller
   broadcast(room);
 }
@@ -363,10 +401,15 @@ async function act(room, p, body) {
       try { j = await judgeWord(typed, { letter: letter(room), used: room.used, said: room.said, autocorrect: room.settings.autocorrect }); }
       finally { room.checking = false; }
       if (room.turnSeq !== seq || room.phase !== "play") return "Too slow!";
-      if (j.error) return reject(j.error);
+      const expired = room.expiredSeq === seq;
+      // If the clock ran out during the check, only a word that isn't real costs a life.
+      const failed = j.error || repeatError(j.word, room.used, room.said);
+      if (failed) {
+        reject(failed);
+        if (expired) eliminate(room, room.turn, `Time ran out, and ${failed.charAt(0).toLowerCase() + failed.slice(1)}`);
+        return failed;
+      }
       const w = j.word;
-      const again = repeatError(w, room.used, room.said);
-      if (again) return reject(again);
       room.used.push({ word: w, id: p.id });
       room.said.push(w);
       room.lastWord = { word: w, id: p.id, from: j.from };
@@ -429,7 +472,10 @@ function runState(run) {
 }
 function armRunTimer(run) {
   clearTimeout(run.timer);
-  run.timer = setTimeout(() => finishRun(run, "Time ran out."), Math.max(0, run.deadline - Date.now()) + RUN.grace);
+  run.timer = setTimeout(() => {
+    if (run.checking) { run.expired = true; return; } // wait for the word being checked
+    finishRun(run, "Time ran out.");
+  }, Math.max(0, run.deadline - Date.now()) + RUN.grace);
 }
 function finishRun(run, reason) {
   if (run.result) return run.result;
@@ -474,9 +520,10 @@ async function runWord(run, raw) {
   try { j = await judgeWord(raw, { letter: letter(run), said: run.said, autocorrect: true, repeatWhere: "run" }); }
   finally { run.checking = false; }
   if (run.result) return run.result;
-  if (j.error) return { error: j.error };
+  const failed = j.error || (run.said.includes(j.word) ? `You already used "${j.word}" this run!` : null);
+  if (failed) return run.expired ? finishRun(run, "Time ran out.") : { error: failed };
+  run.expired = false;
   const w = j.word, typed = j.from || w;
-  if (run.said.includes(w)) return { error: `You already used "${w}" this run!` };
   run.said.push(w); run.words++;
   run.turnLen = Math.max(RUN.min, +(run.turnLen - RUN.step).toFixed(1));
   if (++run.letterWords >= RUN.perLetter) { run.letterWords = 0; run.letterIdx = drawLetter(run); run.lettersSeen++; }
@@ -508,8 +555,12 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
       return fs.createReadStream(path.join(ROOT, "index.html")).pipe(res);
     }
-    if (req.method === "GET" && p === "/words.txt") { // used by single-player bots
-      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "public, max-age=86400" });
+    if (req.method === "GET" && p === "/bot-words.txt") { // single-player bots' vocabulary (no swears or slurs)
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
+      return res.end(BOT_WORDS_TXT);
+    }
+    if (req.method === "GET" && p === "/words.txt") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" });
       return fs.createReadStream(path.join(ROOT, "words.txt")).pipe(res);
     }
     if (p === "/api/health") return json(res, 200, { ok: true, words: WORDS.size });

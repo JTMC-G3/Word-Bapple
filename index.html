@@ -929,7 +929,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     inp.classList.remove("warn", "live"); $("goWord").disabled = true; liveMsgShown = false;
     inp.disabled = bot;
     if (G.cfg.mode !== "say" && !bot) inp.focus({ preventScroll: true });
-    G.deadline = performance.now() + G.turnLen * 1000; G.lastTick = null; G.paused = null;
+    G.deadline = performance.now() + G.turnLen * 1000; G.lastTick = null; G.paused = null; G.checking = false; G.expired = false;
     clearInterval(G.timer); G.timer = setInterval(tick, 50); tick();
     if (bot) Solo.botTurn();
   }
@@ -938,7 +938,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     drawClock(left, G.turnLen * 1000);
     const s = Math.ceil(left / 1000);
     if (s <= 3 && s > 0 && s !== G.lastTick && !isBotTurn()) { G.lastTick = s; sfx.tick(); }
-    if (left <= 0) eliminate(G.turn, isBotTurn() ? "Froze up!" : "Time ran out.");
+    if (left <= 0) {
+      // Out of time while the word is still being checked: wait for the answer before deciding.
+      if (G.checking) { if (!G.expired) { G.expired = true; setMsg("Time's up! Still checking your word…", true); } return; }
+      eliminate(G.turn, isBotTurn() ? "Froze up!" : "Time ran out.");
+    }
   }
   function passTurn() {
     G.totalWords++; G.players[G.turn].words++;
@@ -975,10 +979,15 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     if (!G.useDict) return acceptWord(w);
     const seq = G.seq;
     $("wordInput").disabled = true; $("goWord").disabled = true; setMsg("Checking…", true);
+    G.checking = true;
     const j = await judge(w);
-    if (!G || G.seq !== seq || $("play").hidden) return; // clock ran out while checking
+    if (!G || G.seq !== seq || $("play").hidden) return;
+    G.checking = false;
     $("wordInput").disabled = false; $("goWord").disabled = false;
-    if (j.error) { $("wordInput").focus(); return badInput(j.error); }
+    if (j.error) {
+      if (G.expired) return eliminate(G.turn, `Time ran out, and ${j.error.charAt(0).toLowerCase() + j.error.slice(1)}`);
+      $("wordInput").focus(); return badInput(j.error);
+    }
     acceptWord(j.word, w);
   }
   $("gotIt").onclick = () => {
@@ -1059,7 +1068,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     function loadWords() {
       if (listState !== "idle") return;
       listState = "loading";
-      fetch("words.txt").then(r => r.ok ? r.text() : Promise.reject()).then(t => {
+      fetch("bot-words.txt").then(r => r.ok ? r.text() : Promise.reject()).then(t => {
         byLetter = {};
         for (const w of t.split("\n")) if (w) (byLetter[w[0]] = byLetter[w[0]] || []).push(w);
         listState = "ready"; syncStart();
@@ -1171,15 +1180,20 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     async function rankedWord(w) {
       const seq = G.seq, run = G.run;
       $("wordInput").disabled = true; $("goWord").disabled = true; setMsg("Checking…", true);
+      G.checking = true;
       let r, j;
       try {
         r = await fetch("api/run/word", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId: run.id, token: run.token, word: w }) });
         j = await r.json();
       } catch { j = { error: "Couldn't reach the game server." }; }
       if (!G || G.seq !== seq || G.run !== run) return;
+      G.checking = false;
       $("wordInput").disabled = false; $("goWord").disabled = false;
       if (j.over) { G.runResult = j; return eliminate(G.turn, j.reason || "Time ran out."); }
-      if (j.error) { $("wordInput").focus(); return badInput(j.error); }
+      if (j.error) {
+        if (G.expired) return eliminate(G.turn, `Time ran out, and ${j.error.charAt(0).toLowerCase() + j.error.slice(1)}`);
+        $("wordInput").focus(); return badInput(j.error);
+      }
       G.srv = { turnLen: j.turnLen, letter: j.letter };
       acceptWord(j.word, j.from || w);
     }

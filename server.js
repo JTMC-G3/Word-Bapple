@@ -14,7 +14,7 @@ const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const OUT_MS = 5000;     // how long the "X is out" screen shows
 const INTRO_MS = 3000;   // countdown before each letter
 const MAX_PLAYERS = 8;
-const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f", "#000"];
+const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f", "#2b2d3a"];
 const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
 const LIVES = [1, 2, 3, 5];
 /* ---------------- owner password ----------------
@@ -73,6 +73,7 @@ const SPECIAL_DUCK = { color: "#d97757", hat: "sparkle", special: true };
 function cleanDuck(d, isOwner = false) {
   d = d || {};
   if (d.special && isOwner) return Object.assign({}, SPECIAL_DUCK);
+  if (d.color === "#000" || d.color === "#000000") d = Object.assign({}, d, { color: "#2b2d3a" }); // old black
   return {
     color: DUCK_COLORS.includes(d.color) ? d.color : DUCK_COLORS[crypto.randomInt(DUCK_COLORS.length)],
     hat: HATS.includes(d.hat) ? d.hat : "none"
@@ -122,16 +123,32 @@ function pickFix(candidates, isTaken) {
   return free.length === 1 ? free[0] : null;
 }
 
-function wordError(w, letter, used, said = []) {
+// THE word check. Online games, ranked runs and single player all use this, so every
+// mode accepts exactly the same words (same list, same autocorrect, same repeat rule).
+async function judgeWord(raw, { letter, used = [], said = [], autocorrect = true, repeatWhere = "round" }) {
+  let w = String(raw || "").trim().toLowerCase();
+  const typed = w;
+  const err = wordError(w, letter, used, said, repeatWhere);
+  if (err) return { error: err };
+  const res = await isRealWord(w);
+  if (!res.ok) {
+    const fix = autocorrect && pickFix(autocorrectCandidates(w), c => !!repeatError(c, used, said));
+    if (!fix) return { error: res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.` };
+    w = fix;
+  }
+  return { word: w, from: w !== typed ? typed : null };
+}
+
+function wordError(w, letter, used, said = [], repeatWhere = "round") {
   if (!w) return "Type a word first.";
   if (!/^[a-z]+$/.test(w)) return "Letters only, one word.";
   if (w[0] !== letter.toLowerCase()) return `It has to start with ${letter}.`;
   if (w.length < 2) return "Needs at least 2 letters.";
-  return repeatError(w, used, said);
+  return repeatError(w, used, said, repeatWhere);
 }
-function repeatError(w, used, said) {
-  if (used.some(u => u.word === w)) return `"${w}" was already said!`;
-  if (said.includes(w)) return `"${w}" was said in an earlier round!`;
+function repeatError(w, used, said, repeatWhere = "round") {
+  if (used.some(u => (u.word || u) === w)) return `"${w}" was already said!`;
+  if (said.includes(w)) return repeatWhere === "run" ? `You already used "${w}" this run!` : `"${w}" was said in an earlier round!`;
   return null;
 }
 
@@ -338,26 +355,21 @@ async function act(room, p, body) {
     case "word": {
       if (room.phase !== "play" || room.players[room.turn].id !== p.id) return "It's not your turn.";
       if (room.checking) return "Checking your last word…";
-      let w = String(body.word || "").trim().toLowerCase();
-      const typed = w;
-      const reject = reason => { emit(room, "rejected", { id: p.id, seq: room.turnSeq, word: w, reason }); return reason; };
-      const err = wordError(w, letter(room), room.used, room.said);
-      if (err) return reject(err);
+      const typed = String(body.word || "").trim().toLowerCase();
+      const reject = reason => { emit(room, "rejected", { id: p.id, seq: room.turnSeq, word: typed, reason }); return reason; };
       const seq = room.turnSeq;
       room.checking = true;
-      let res;
-      try { res = await isRealWord(w); } finally { room.checking = false; }
+      let j;
+      try { j = await judgeWord(typed, { letter: letter(room), used: room.used, said: room.said, autocorrect: room.settings.autocorrect }); }
+      finally { room.checking = false; }
       if (room.turnSeq !== seq || room.phase !== "play") return "Too slow!";
-      if (!res.ok) {
-        const fix = room.settings.autocorrect && pickFix(autocorrectCandidates(w), c => !!repeatError(c, room.used, room.said));
-        if (!fix) return reject(res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.`);
-        w = fix;
-      }
+      if (j.error) return reject(j.error);
+      const w = j.word;
       const again = repeatError(w, room.used, room.said);
       if (again) return reject(again);
       room.used.push({ word: w, id: p.id });
       room.said.push(w);
-      room.lastWord = { word: w, id: p.id, from: w !== typed ? typed : null };
+      room.lastWord = { word: w, id: p.id, from: j.from };
       p.words++; room.totalWords++;
       if (room.settings.everyWord) room.letterIdx = drawLetter(room);
       if (room.settings.speedUp) room.turnLen = Math.max(3, +(room.turnLen - 0.4).toFixed(1));
@@ -457,19 +469,14 @@ async function runWord(run, raw) {
   if (now < run.startsAt) return { error: "Wait for the countdown!" };
   if (now > run.deadline + RUN.grace) return finishRun(run, "Time ran out.");
   if (run.checking) return { error: "Checking your last word…" };
-  let w = String(raw || "").trim().toLowerCase();
-  const typed = w;
-  const err = wordError(w, letter(run), [], run.said);
-  if (err) return { error: err };
   run.checking = true;
-  let res;
-  try { res = await isRealWord(w); } finally { run.checking = false; }
+  let j;
+  try { j = await judgeWord(raw, { letter: letter(run), said: run.said, autocorrect: true, repeatWhere: "run" }); }
+  finally { run.checking = false; }
   if (run.result) return run.result;
-  if (!res.ok) {
-    const fix = pickFix(autocorrectCandidates(w), c => run.said.includes(c));
-    if (!fix) return { error: res.source === "unavailable" ? `"${w}" isn't in the word list.` : `"${w}" isn't in the dictionary.` };
-    w = fix;
-  }
+  if (j.error) return { error: j.error };
+  const w = j.word, typed = j.from || w;
+  if (run.said.includes(w)) return { error: `You already used "${w}" this run!` };
   run.said.push(w); run.words++;
   run.turnLen = Math.max(RUN.min, +(run.turnLen - RUN.step).toFixed(1));
   if (++run.letterWords >= RUN.perLetter) { run.letterWords = 0; run.letterIdx = drawLetter(run); run.lettersSeen++; }
@@ -511,6 +518,13 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: checkOwner(req, b.ownerKey) });
     }
 
+    if (p === "/api/judge" && req.method === "POST") { // single player uses the same check as online
+      const b = await readBody(req);
+      const letterOk = /^[A-Z]$/.test(b.letter);
+      const strs = a => (Array.isArray(a) ? a : []).slice(0, 5000).map(String);
+      if (!letterOk) return json(res, 400, { error: "Bad letter." });
+      return json(res, 200, await judgeWord(b.word, { letter: b.letter, used: strs(b.used), said: strs(b.said), autocorrect: b.autocorrect !== false, repeatWhere: b.repeatWhere === "run" ? "run" : "round" }));
+    }
     if (p === "/api/check") {
       const w = String(url.searchParams.get("w") || "").trim().toLowerCase();
       if (!/^[a-z]+$/.test(w)) return json(res, 200, { ok: false, source: "format" });

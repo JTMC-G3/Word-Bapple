@@ -4,8 +4,9 @@
   "private": true,
   "description": "A party word game: name words for each letter before the clock pops. Last player standing wins.",
   "scripts": {
-    "start": "node server.js",
-    "set-password": "node set-password.js"
+    "start": "node --watch server.js",
+    "set-password": "node set-password.js",
+    "start:once": "node server.js"
   },
   "engines": {
     "node": ">=18"

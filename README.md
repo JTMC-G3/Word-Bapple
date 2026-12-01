@@ -18,7 +18,7 @@ A party word game. Go around the circle naming words that start with the letter 
 Run it anywhere else with Node 18 or newer:
 
 ```sh
-npm start          # or: node server.js
+npm start          # restarts itself whenever server.js changes (e.g. after git pull)
 PORT=8080 npm start
 ```
 
@@ -69,7 +69,7 @@ How it stays safe even though this repo is public:
 In online games everyone sees the current player's word appear live as they type. If the word breaks a rule (wrong first letter, not letters only, or already said) it turns red for everyone and **Go** stays locked. If they submit a word that isn't real, everyone sees it rejected, and the player has to try again before the clock runs out.
 
 ## Dictionary
-Words are checked on the server, so nobody can sneak in a made-up word:
+Every mode (online, same room, single player and ranked runs) checks words with the same server-side function, so a word that works in one mode works in all of them. Words are checked on the server, so nobody can sneak in a made-up word:
 1. First against `words.txt`, a bundled list of 274,000 English words. This is instant.
 2. Words not on that list are looked up with the [Free Dictionary API](https://dictionaryapi.dev/), so newer or rarer words can still count. Results are cached.
 

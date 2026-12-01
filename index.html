@@ -572,8 +572,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   const show = s => screens.forEach(id => { $(id).hidden = id !== s; });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /* ---------- ducks ---------- */
-  const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f"];
-  const DUCK_COLOR_NAMES = ["Yellow", "White", "Orange", "Pink", "Blue", "Green", "Purple", "Brown"];
+  const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f", "#2b2d3a"];
+  const DUCK_COLOR_NAMES = ["Yellow", "White", "Orange", "Pink", "Blue", "Green", "Purple", "Brown", "Black"];
+  const isDark = hex => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) < 80; };
+  const lighten = (hex, t) => { const n = parseInt(hex.slice(1), 16), f = c => Math.round(c + (255 - c) * t); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
   const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1), 16), f = c => Math.max(0, Math.min(255, Math.round(c * (1 + amt))));
@@ -596,7 +598,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   // A duck facing left. d = { color, hat, special }
   function duckSVG(d, cls = "") {
     d = d || { color: "#ffd23f", hat: "none" };
-    const c = d.special ? "#d97757" : (d.color || "#ffd23f"), dark = shade(c, -.2), line = "rgba(0,0,0,.18)";
+    let c = d.special ? "#d97757" : (d.color || "#ffd23f");
+    if (!/^#[0-9a-f]{6}$/i.test(c)) c = c === "#000" ? "#2b2d3a" : "#ffd23f";
+    // a black duck gets a lighter wing, a light outline and a white eye so it shows up on the dark pond
+    const night = isDark(c);
+    const dark = night ? lighten(c, .22) : shade(c, -.2), line = night ? "rgba(233,251,255,.45)" : "rgba(0,0,0,.18)";
     return `<svg class="duck ${cls}" viewBox="0 -4 100 104" aria-hidden="true">
       ${d.special ? `<circle cx="50" cy="55" r="46" fill="rgba(217,119,87,.22)"/>` : ""}
       <path d="M82 60 L98 48 L93 72 Z" fill="${c}" stroke="${line}" stroke-width="1.5"/>
@@ -604,7 +610,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <path d="M48 66 Q62 56 78 66 Q68 82 50 76 Z" fill="${dark}"/>
       <circle cx="34" cy="42" r="18" fill="${c}" stroke="${line}" stroke-width="1.5"/>
       <path d="M18 42 Q7 43 3 48 Q11 53 20 50 Z" fill="#ff9f1c" stroke="#d97706" stroke-width="1"/>
-      <circle cx="29" cy="38" r="3.4" fill="#062031"/><circle cx="30.2" cy="36.8" r="1.1" fill="#fff"/>
+      ${night ? `<circle cx="29" cy="38" r="4.6" fill="#fff"/>` : ""}<circle cx="29" cy="38" r="3.4" fill="#062031"/><circle cx="30.2" cy="36.8" r="1.1" fill="#fff"/>
       <ellipse cx="24" cy="48" rx="3.5" ry="2" fill="rgba(255,111,97,.35)"/>
       ${hatSVG(d.special ? "sparkle" : d.hat)}
     </svg>`;
@@ -638,16 +644,18 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   /* ---------- server + dictionary ---------- */
   let SERVER = false;
   const dictCache = new Map();
-  // -> { ok, fixes: [close real words] }
-  async function dictCheck(w) {
-    if (dictCache.has(w)) return dictCache.get(w);
+  // Same-room and single-player words are checked by the server with the exact same
+  // function online games use. -> { word, from } or { error }
+  async function judge(w) {
     try {
-      const r = await fetch("api/check?w=" + encodeURIComponent(w));
+      const r = await fetch("api/judge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        word: w, letter: L(), autocorrect: G.autocorrect !== false,
+        used: G.used.filter(u => u.word && !u.rejected).map(u => u.word), said: [...G.said],
+        repeatWhere: G.kind === "survival" ? "run" : "round" }) });
       const j = await r.json();
-      const res = { ok: !!j.ok, fixes: j.fixes || [] };
-      dictCache.set(w, res);
-      return res;
-    } catch { return { ok: true, fixes: [] }; } // server unreachable: don't punish the player
+      if (r.ok && (j.word || j.error)) return j;
+    } catch {}
+    return { word: w }; // server unreachable: don't punish the player
   }
   const serverReady = (location.protocol.startsWith("http")
     ? fetch("api/health").then(r => r.ok ? r.json() : null).catch(() => null)
@@ -667,7 +675,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   // used: this round's words; said: every word counted so far this game (array or Set)
   function repeatError(w, used, said) {
     if (used.some(u => u.word === w && !u.rejected)) return `"${w}" was already said!`;
-    if (said && (said.has ? said.has(w) : said.includes(w))) return `"${w}" was said in an earlier round!`;
+    if (said && (said.has ? said.has(w) : said.includes(w))) return G && G.kind === "survival" && mode === "local" ? `You already used "${w}" this run!` : `"${w}" was said in an earlier round!`;
     return null;
   }
   function basicWordError(w, letter, used, said) {
@@ -961,15 +969,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     if (!G.useDict) return acceptWord(w);
     const seq = G.seq;
     $("wordInput").disabled = true; $("goWord").disabled = true; setMsg("Checking…", true);
-    const res = await dictCheck(w);
+    const j = await judge(w);
     if (!G || G.seq !== seq || $("play").hidden) return; // clock ran out while checking
     $("wordInput").disabled = false; $("goWord").disabled = false;
-    if (res.ok) return acceptWord(w);
-    const free = res.fixes.filter(c => !repeatError(c, G.used, G.said));
-    const fix = G.autocorrect && free.length === 1 ? free[0] : null; // only when exactly one word fits
-    if (fix) return acceptWord(fix, w);
-    $("wordInput").focus();
-    badInput(`"${w}" isn't in the dictionary.`);
+    if (j.error) { $("wordInput").focus(); return badInput(j.error); }
+    acceptWord(j.word, w);
   }
   $("gotIt").onclick = () => {
     G.used.push({ word: null, p: G.turn });
@@ -1288,6 +1292,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     let ownerKey = store.get("wb-owner-key", "");
     let ownerOk = false;
     if (!myDuck.color) myDuck.color = DUCK_COLORS[0];
+    if (myDuck.color === "#000") myDuck.color = "#2b2d3a"; // older black
     if (!myDuck.hat) myDuck.hat = "none";
     function renderDuckPickers() {
       for (const id of ["joinDuckPick", "lobbyDuckPick"]) {

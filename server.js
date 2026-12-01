@@ -14,7 +14,7 @@ const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 const OUT_MS = 5000;     // how long the "X is out" screen shows
 const INTRO_MS = 3000;   // countdown before each letter
 const MAX_PLAYERS = 8;
-const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f"];
+const DUCK_COLORS = ["#ffd23f", "#f5f1e8", "#ff9f43", "#f78fb3", "#7cc6ff", "#3ddc97", "#c792ea", "#a1887f", "#000"];
 const HATS = ["none", "crown", "cap", "bow", "party", "tophat", "flower", "beanie"];
 const LIVES = [1, 2, 3, 5];
 /* ---------------- owner password ----------------

@@ -42,6 +42,7 @@ Survival has an online leaderboard (top 20 shown, top 50 kept). Turn on **Ranked
 ## Online: ducks, the circle and lives
 - **Ducks**: every online player is a duck. Pick a color and a hat (crown, cap, bow, party hat, top hat, flower, beanie) before joining, or change it in the lobby.
 - **The circle**: during play, everyone's duck sits in a circle with their name above it, and you sit at the bottom. The letter sits in the middle with an arrow that swings to point at whoever's turn it is.
+- **Join a game in progress**: games that are already playing show up in **Open games** with a **Watch** button. You can also enter their code. You join already out: your duck sits in the circle marked "watching", you see every letter, word and typed letter live, and you play from the next game.
 - **Lives**: the host picks 1, 2, 3 or 5 lives each (default 3). Running out of time or pressing **I'm stuck** costs a life and ends the round, and a new letter starts. You're out when your last life is gone. Hearts under each duck show lives left.
 
 ## Owner password (sparkle duck + leaderboard moderation)

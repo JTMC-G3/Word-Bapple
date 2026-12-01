@@ -337,7 +337,7 @@ async function act(room, p, body) {
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
       if (room.players.length < 2) return "You need at least 2 players.";
       for (const x of room.players.slice(MAX_PLAYERS)) removePlayer(room, x.id);
-      room.players.forEach(x => { x.alive = true; x.words = 0; x.lives = room.settings.lives; });
+      room.players.forEach(x => { x.alive = true; x.words = 0; x.lives = room.settings.lives; delete x.spectator; });
       Object.assign(room, { deck: [], letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
       startIntro(room); return null;
     }
@@ -385,7 +385,7 @@ async function act(room, p, body) {
       if (!isHost || room.phase !== "win") return "Only the host can start a new game.";
       clearTimeout(room.timer);
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
-      room.players.forEach(x => { x.alive = true; x.words = 0; });
+      room.players.forEach(x => { x.alive = true; x.words = 0; delete x.spectator; });
       Object.assign(room, { phase: "lobby", used: [], said: [], lastWord: null, out: null, winner: null, createdAt: Date.now() });
       broadcast(room); return null;
     }
@@ -550,9 +550,10 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (p === "/api/games" && req.method === "GET") {
-      const list = [...rooms.values()].filter(r => r.phase === "lobby" && r.players.some(x => x.connected))
-        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 10)
-        .map(r => ({ code: r.code, host: (r.players.find(x => x.id === r.hostId) || {}).name, players: r.players.length }));
+      // Open lobbies first, then games in progress (joining one means watching until the next game).
+      const list = [...rooms.values()].filter(r => r.players.some(x => x.connected) && r.players.length < 12)
+        .sort((a, b) => (a.phase !== "lobby") - (b.phase !== "lobby") || b.createdAt - a.createdAt).slice(0, 10)
+        .map(r => ({ code: r.code, host: (r.players.find(x => x.id === r.hostId) || {}).name, players: r.players.length, inProgress: r.phase !== "lobby" }));
       return json(res, 200, { games: list });
     }
 
@@ -567,9 +568,11 @@ const server = http.createServer(async (req, res) => {
       const room = rooms.get(String(b.code || "").toUpperCase());
       if (!room) return json(res, 404, { error: "No game with that code." });
       if (b.token && playerByToken(room, b.token)) { const me = playerByToken(room, b.token); return json(res, 200, { code: room.code, id: me.id, token: me.token }); }
-      if (room.phase !== "lobby") return json(res, 409, { error: "That game already started. Wait for the next one!" });
       if (room.players.length >= 12) return json(res, 409, { error: "That game is full." });
       const player = addPlayer(room, b.name, b.duck, checkOwner(req, b.ownerKey));
+      // Joining mid-game: you're added already out, and watch until the next game starts.
+      // (Added at the end of the list, so nobody's turn order changes.)
+      if (["intro", "play", "out"].includes(room.phase)) { player.spectator = true; player.alive = false; player.lives = 0; }
       broadcast(room);
       return json(res, 200, { code: room.code, id: player.id, token: player.token });
     }

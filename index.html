@@ -164,6 +164,11 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   border-left: 22px solid var(--sun); border-top: 13px solid transparent; border-bottom: 13px solid transparent;
   filter: drop-shadow(0 2px 3px rgba(0,0,0,.35));
 }
+.seat.spec .av { opacity: .45; filter: saturate(.4); }
+.seat .watching { font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--foam-dim); }
+.pond.crowded .seat { width: 17%; }
+.pond.crowded .seat .nm { font-size: .7rem; }
+.game-row .live { font-size: .65rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--coral); margin-left: 6px; }
 .seat { position: absolute; width: 22%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; transition: opacity .3s; z-index: 3; }
 .seat .nm { font-weight: 800; font-size: .78rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(6,36,58,.75); padding: 1px 8px; border-radius: 999px; }
 .seat.mine .nm { box-shadow: 0 0 0 2px var(--sun) inset; }
@@ -435,6 +440,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     </div>
     <div class="panel">
       <span class="label">Open games</span>
+      <p class="small-note">Join a game that's already going and you'll watch until the next one starts.</p>
       <div class="games" id="openGames"><p class="muted">Looking for games…</p></div>
     </div>
   </section>
@@ -1376,7 +1382,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
           const { games } = await api("api/games");
           const box = $("openGames");
           if (!games.length) { box.innerHTML = `<p class="muted">No open games right now. Create one!</p>`; return; }
-          box.innerHTML = games.map(g => `<div class="game-row"><span><b>${esc(g.code)}</b> <span class="muted">${esc(g.host || "someone")}'s game · ${g.players} in</span></span><button class="btn small kelp" type="button" data-code="${esc(g.code)}">Join</button></div>`).join("");
+          box.innerHTML = games.map(g => `<div class="game-row"><span><b>${esc(g.code)}</b>${g.inProgress ? '<span class="live">playing</span>' : ""} <span class="muted">${esc(g.host || "someone")}'s game · ${g.players} in</span></span><button class="btn small ${g.inProgress ? "ghost" : "kelp"}" type="button" data-code="${esc(g.code)}">${g.inProgress ? "Watch" : "Join"}</button></div>`).join("");
           box.querySelectorAll("[data-code]").forEach(b => b.onclick = () => join(b.dataset.code));
         } catch { $("openGames").innerHTML = `<p class="muted">Can't reach the server.</p>`; }
       };
@@ -1572,7 +1578,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         }
       }
       renderPond();
-      $("turnLabel").textContent = mine ? "Your turn" : (meP && meP.alive ? "Their turn" : "You're out, watching");
+      $("turnLabel").textContent = mine ? "Your turn" : meP && meP.spectator ? "You're watching. You'll play next game" : (meP && meP.alive ? "Their turn" : "You're out, watching");
       $("turnName").textContent = cur.name;
       $("turnName").style.color = cur.color;
       fillWords($("wordList"), S.used, colorOf, nameOfWord);
@@ -1593,11 +1599,12 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       let mi = ps.findIndex(p => p.id === me); if (mi < 0) mi = 0;
       const angleOf = i => 90 + (i - mi) * 360 / n;
       const maxLives = S.settings.lives || 1;
+      $("pond").classList.toggle("crowded", n > 8);
       $("seats").innerHTML = ps.map((p, i) => {
         const a = angleOf(i) * Math.PI / 180, x = 50 + 38 * Math.cos(a), y = 50 + 38 * Math.sin(a);
         const flip = x < 49; // ducks face the middle
-        const hearts = maxLives > 1 ? `<div class="hearts" aria-label="${p.lives} lives">${Array.from({ length: maxLives }, (_, k) => `<span class="${k < p.lives ? "" : "gone"}">♥</span>`).join("")}</div>` : "";
-        const cls = ["seat", i === S.turn && p.alive ? "turn" : "", p.alive ? "" : "out", p.id === me ? "mine" : "", p.connected === false && p.alive ? "away" : ""].join(" ");
+        const hearts = p.spectator ? `<div class="watching">watching</div>` : maxLives > 1 ? `<div class="hearts" aria-label="${p.lives} lives">${Array.from({ length: maxLives }, (_, k) => `<span class="${k < p.lives ? "" : "gone"}">♥</span>`).join("")}</div>` : "";
+        const cls = ["seat", i === S.turn && p.alive ? "turn" : "", p.spectator ? "spec" : p.alive ? "" : "out", p.id === me ? "mine" : "", p.connected === false && p.alive ? "away" : ""].join(" ");
         return `<div class="${cls}" style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%"><div class="nm" title="${esc(p.name)}${p.id === me ? " (you)" : ""}">${esc(p.name)}</div><div class="av">${duckSVG(p.duck, flip ? "flip" : "")}</div>${hearts}</div>`;
       }).join("");
       // rotate the arrow the short way round, keeping the angle continuous

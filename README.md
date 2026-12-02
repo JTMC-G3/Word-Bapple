@@ -39,6 +39,14 @@ Survival has an online leaderboard (top 20 shown, top 50 kept). Turn on **Ranked
 - **Owner moderation.** The owner (with the owner password saved) sees an × next to each score to remove it.
 - **Limits.** Starting runs is rate-limited. A program that types dictionary words automatically could still play a run, which no web game can fully stop. Owner moderation is the backstop.
 
+## Lava rising (online game mode)
+The host can pick **Lava rising** in the lobby instead of **Classic**. It has fixed rules, so the other settings don't apply:
+- Everyone types at the same time on one letter (no Q, X or Z).
+- Every real word stacks bricks under your duck: 1 per letter, +2 for 7–9 letters, +5 for 10 or more. Long words pay off.
+- The lava starts 20 bricks below everyone and rises about 1 brick a second, getting a little faster all the time. Standing still gets you caught in about 20 seconds.
+- If the lava reaches your duck, you're out and the letter changes. Last duck standing wins. If the last ducks fall in together, the highest one wins.
+- Words can't be repeated in the same game. Each duck shows how far it is above the lava, and the number turns red when the lava gets close.
+
 ## Online: ducks, the circle and lives
 - **Ducks**: every online player is a duck. Pick a color and a hat (crown, cap, bow, party hat, top hat, flower, beanie) before joining, or change it in the lobby.
 - **The circle**: during play, everyone's duck sits in a circle with their name above it, and you sit at the bottom. The letter sits in the middle with an arrow that swings to point at whoever's turn it is.

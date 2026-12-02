@@ -125,6 +125,48 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 .rec span { font-size: .8rem; color: var(--foam-dim); }
 .bot-tag { font-size: .65rem; font-weight: 800; border: 1.5px solid currentColor; border-radius: 999px; padding: 0 6px; margin-left: 4px; opacity: .7; }
 
+/* lava mode */
+.lava-top { display: flex; align-items: center; gap: 14px; }
+.lava-letter {
+  width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  font: 400 2.8rem var(--display); color: var(--foam);
+  background: radial-gradient(circle at 32% 28%, rgba(255,255,255,.5) 0 8%, transparent 9%), radial-gradient(circle at 50% 55%, rgba(255,111,97,.35), rgba(18,88,122,.6) 75%);
+  box-shadow: inset 0 0 18px rgba(233,251,255,.25), 0 6px 20px rgba(0,0,0,.35);
+}
+.lava-letter.pop { animation: pop .45s cubic-bezier(.3,1.6,.5,1); }
+.lava-info { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lava-info b { font-family: var(--display); font-weight: 400; font-size: 1.35rem; line-height: 1.1; }
+.scene { position: relative; height: min(58vh, 460px); border-radius: 18px; overflow: hidden; background: linear-gradient(180deg, #13253d 0%, #0d1a2c 70%, #2a1410 100%); }
+.towers { position: absolute; inset: 0; display: flex; justify-content: space-evenly; padding: 0 4px; }
+.col { position: relative; flex: 1 1 0; max-width: 96px; min-width: 0; }
+.tower {
+  position: absolute; left: 20%; right: 20%; bottom: 0; border-radius: 3px 3px 0 0;
+  background-color: #b5653a; background-image: linear-gradient(0deg, #6e3418 0 2px, transparent 2px);
+  box-shadow: inset 3px 0 0 rgba(255,255,255,.12), inset -3px 0 0 rgba(0,0,0,.2);
+}
+.col.out .tower { filter: grayscale(.7) brightness(.6); }
+.perch { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; }
+.perch .say { font-weight: 800; font-size: .72rem; background: var(--foam); color: var(--ink); border-radius: 10px; padding: 1px 7px; white-space: nowrap; max-width: 140%; overflow: hidden; text-overflow: ellipsis; }
+.perch .say b { color: #c2410c; }
+.perch .nm { font-weight: 800; font-size: .72rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgba(6,36,58,.8); padding: 1px 7px; border-radius: 999px; }
+.col.mine .perch .nm { box-shadow: 0 0 0 2px var(--sun) inset; }
+.perch .av { width: 52px; max-width: 90%; }
+.col.out .perch { opacity: .45; filter: grayscale(1); }
+.perch .gap { font-size: .65rem; font-weight: 800; color: var(--foam-dim); font-variant-numeric: tabular-nums; }
+.perch .gap.hot { color: var(--coral); }
+.lava {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(180deg, #ffb347 0%, #ff6f2c 18%, #d9361e 55%, #8f1d10 100%);
+  box-shadow: 0 -8px 24px rgba(255,120,40,.55);
+}
+.lava::before { content: ""; position: absolute; left: 0; right: 0; top: -7px; height: 14px; background: radial-gradient(circle at 10px 7px, #ffb347 6px, transparent 7px) 0 0 / 20px 14px repeat-x; animation: lavawave 1.2s linear infinite; }
+@keyframes lavawave { to { background-position: 20px 0; } }
+.lava-toast { min-height: 1.4em; text-align: center; font-weight: 800; color: var(--coral); }
+.lava-form { display: flex; gap: 8px; }
+.lava-form input { flex: 1; min-width: 0; font: 800 1.3rem var(--body); padding: 14px 16px; border-radius: 16px; border: 3px solid rgba(233,251,255,.25); background: rgba(233,251,255,.95); color: var(--ink); }
+.lava-form input.warn { border-color: var(--coral); background: #ffe3e0; color: #b8433a; }
+.lava-form input:disabled { background: rgba(233,251,255,.12); color: var(--foam-dim); }
+
 /* leaderboard */
 .lb { display: flex; flex-direction: column; gap: 6px; width: 100%; }
 .lb-row { display: grid; grid-template-columns: 2.2em 34px 1fr auto auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 12px; background: rgba(233,251,255,.05); text-align: left; }
@@ -458,6 +500,14 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     </details>
     <div id="hostOpts" class="stack" style="gap:14px">
       <div class="opt">
+        <span class="label">Game mode</span>
+        <div class="seg" id="onModeSeg" role="group" aria-label="Game mode">
+          <button type="button" data-v="classic">Classic</button><button type="button" data-v="lava">Lava rising</button>
+        </div>
+      </div>
+      <p class="small-note" id="lavaRules" hidden>Everyone types at the same time. Every real word stacks bricks under your duck: 1 per letter, +2 for 7–9 letters, +5 for 10 or more. The lava starts 20 bricks below you and keeps rising faster. If it catches you, you're out and the letter changes. Last duck standing wins. Lava mode has fixed rules, so the settings below don't apply.</p>
+      <div id="classicOpts" class="stack" style="gap:14px">
+      <div class="opt">
         <span class="label">Lives each</span>
         <div class="seg" id="onLivesSeg" role="group" aria-label="Lives each">
           <button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="5">5</button>
@@ -480,6 +530,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       <label class="toggle"><input type="checkbox" id="onAutoFix"> Autocorrect small typos</label>
       <label class="toggle"><input type="checkbox" id="onSpeedUp"> Clock gets faster every word</label>
       <label class="toggle"><input type="checkbox" id="onSkipHard"> Skip tough letters (Q, X, Z)</label>
+      </div>
     </div>
     <p class="muted" style="text-align:center" id="lobbyWait">Waiting for the host to start…</p>
     <div class="row">
@@ -545,6 +596,24 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
     </div>
   </section>
 
+  <!-- LAVA MODE -->
+  <section id="lavaScreen" class="panel" hidden>
+    <div class="lava-top">
+      <div class="lava-letter" id="lavaLetter">A</div>
+      <div class="lava-info">
+        <span class="label">Lava rising · everyone types at once</span>
+        <b id="lavaStatus">Stack bricks, beat the lava</b>
+      </div>
+    </div>
+    <div class="scene" id="scene"><div class="towers" id="towers"></div><div class="lava" id="lavaPool"></div></div>
+    <p class="lava-toast" id="lavaToast" role="status" aria-live="polite"></p>
+    <form class="lava-form" id="lavaForm" autocomplete="off">
+      <input id="lavaInput" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type a word and press Enter" aria-label="Your word">
+      <button class="btn small kelp" type="submit">Go</button>
+    </form>
+    <p class="msg" id="lavaMsg" role="status" aria-live="polite"></p>
+  </section>
+
   <!-- OUT -->
   <section id="out" class="panel center" hidden>
     <span class="label" id="outLabel">Letter A</span>
@@ -574,7 +643,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
   const COLORS = ["#ffd23f", "#ff6f61", "#3ddc97", "#7cc6ff", "#c792ea", "#ff9f43", "#f78fb3", "#a3e635"];
   const ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
   const $ = id => document.getElementById(id);
-  const screens = ["home", "setup", "solo", "onJoin", "lobby", "intro", "play", "out", "win"];
+  const screens = ["home", "setup", "solo", "onJoin", "lobby", "intro", "play", "lavaScreen", "out", "win"];
   const show = s => screens.forEach(id => { $(id).hidden = id !== s; });
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /* ---------- ducks ---------- */
@@ -1442,6 +1511,12 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
         $("wordInput").classList.toggle("live", !!d.text);
         showLive(d.text, S.letter, S.used, S.said, false);
       });
+      es.addEventListener("lavaOut", ev => {
+        let d; try { d = JSON.parse(ev.data); } catch { return; }
+        $("lavaToast").textContent = d.id === me ? "The lava got you! You're out." : `${d.name} fell in the lava! New letter coming…`;
+        sfx.out();
+        if (d.id === me) { try { navigator.vibrate && navigator.vibrate(300); } catch {} }
+      });
       es.addEventListener("rejected", ev => {
         let d; try { d = JSON.parse(ev.data); } catch { return; }
         if (!S || d.seq !== S.turnSeq || d.id === me) return;
@@ -1462,6 +1537,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       if (mode === "online") { show("onJoin"); joinMsg(message); pollGames(); }
     }
     function leave() {
+      stopLavaLoop(); lavaCols = "";
       if (session) act({ type: "leave" });
       if (es) es.close(); es = null; S = null; session = null;
       store.set("wb-session", null);
@@ -1476,6 +1552,7 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
 
     // host settings
     const sendSettings = patch => act({ type: "settings", settings: Object.assign({}, S.settings, patch) });
+    const syncMode = bindSeg("onModeSeg", () => S ? (S.settings.mode || "classic") : "classic", v => isHost() && sendSettings({ mode: v }));
     const syncLives = bindSeg("onLivesSeg", () => S ? S.settings.lives : 3, v => isHost() && sendSettings({ lives: +v }));
     const syncTime = bindSeg("onTimeSeg", () => S ? S.settings.time : 8, v => isHost() && sendSettings({ time: +v }));
     $("onSpeedUp").onchange = e => sendSettings({ speedUp: e.target.checked });
@@ -1501,7 +1578,9 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
           `<div class="prow"><span class="mini">${duckSVG(p.duck)}</span><span style="flex:1;font-weight:800">${esc(p.name)}${p.id === me ? '<span class="you">you</span>' : ""}${p.id === S.hostId ? ' <span class="muted">(host)</span>' : ""}</span>${host && p.id !== me ? `<button class="x" type="button" data-kick="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">&times;</button>` : ""}</div>`).join("");
         $("lobbyPlayers").querySelectorAll("[data-kick]").forEach(b => b.onclick = () => act({ type: "kick", id: b.dataset.kick }));
         $("hostOpts").querySelectorAll("button, input, select").forEach(el => { el.disabled = !host; });
-        syncTime(); syncLives();
+        syncTime(); syncLives(); syncMode();
+        const lavaMode = S.settings.mode === "lava";
+        $("classicOpts").hidden = lavaMode; $("lavaRules").hidden = !lavaMode;
         $("onSpeedUp").checked = S.settings.speedUp; $("onSkipHard").checked = S.settings.skipHard;
         $("onEveryWord").checked = !!S.settings.everyWord; $("onAutoFix").checked = S.settings.autocorrect !== false; $("onStartLetter").value = S.settings.startLetter || "random";
         $("onInOrder").checked = !!S.settings.inOrder;
@@ -1518,9 +1597,10 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       if (S.phase === "intro") {
         if (changed) {
           const starter = S.players[S.turn];
-          $("introLabel").textContent = `Round ${S.round}`;
+          $("introLabel").textContent = S.settings.mode === "lava" ? "Lava rising" : `Round ${S.round}`;
           popLetter($("introLetter"), S.letter);
-          $("introText").innerHTML = starter.id === me ? `<span style="color:${starter.color}">You</span> start` : `<span style="color:${starter.color}">${esc(starter.name)}</span> starts`;
+          if (S.settings.mode === "lava") $("introText").textContent = "Everyone type!";
+          else $("introText").innerHTML = starter.id === me ? `<span style="color:${starter.color}">You</span> start` : `<span style="color:${starter.color}">${esc(starter.name)}</span> starts`;
           $("goBtn").hidden = true;
           const count = () => {
             if (!S || S.phase !== "intro") return;
@@ -1534,6 +1614,8 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       }
 
       if (S.phase === "play") return renderPlay(changed);
+      if (S.phase === "lava") return renderLava();
+      stopLavaLoop();
 
       if (S.phase === "out" && changed) {
         const o = S.out, left = S.players.filter(p => p.alive);
@@ -1554,7 +1636,9 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       if (S.phase === "win" && changed) {
         const w = byId(S.winner);
         showWin(`<div class="win-duck">${duckSVG(w.duck)}</div>` + (S.winner === me ? `<em>You</em> win!` : `<em>${esc(w.name)}</em> wins!`),
-          `Made it through ${S.round} ${S.round === 1 ? "round" : "rounds"}. ${S.totalWords} ${S.totalWords === 1 ? "word" : "words"} said in total.`,
+          S.settings.mode === "lava"
+            ? `${S.winner === me ? "You" : w.name} climbed ${Math.floor(w.h || 0)} bricks high. ${S.totalWords} ${S.totalWords === 1 ? "word" : "words"} said in total.`
+            : `Made it through ${S.round} ${S.round === 1 ? "round" : "rounds"}. ${S.totalWords} ${S.totalWords === 1 ? "word" : "words"} said in total.`,
           isHost() ? "Back to the lobby" : null);
         if (!isHost()) $("winStats").textContent += " Waiting for the host to start another game.";
       }
@@ -1627,6 +1711,81 @@ select.field option { background: var(--sea-deep); color: var(--foam); }
       else { const d = ((target - pointerAngle) % 360 + 540) % 360 - 180; pointerAngle += d; }
       $("pointer").style.transform = `rotate(${pointerAngle}deg)`;
     }
+
+    /* ---------- lava mode ---------- */
+    let lavaRAF = null, lavaShownLetter = null, lavaCols = "", cam = null, lavaPending = false;
+    const lavaLevel = () => S && S.lava ? S.lava.level + S.lava.speed * Math.max(0, now() - S.lava.at) / 1000 : 0;
+    function stopLavaLoop() { if (lavaRAF) cancelAnimationFrame(lavaRAF); lavaRAF = null; cam = null; }
+    function renderLava() {
+      show("lavaScreen");
+      const meP = S.players.find(p => p.id === me);
+      if (S.letter !== lavaShownLetter) {
+        lavaShownLetter = S.letter;
+        const el = $("lavaLetter"); el.textContent = S.letter; el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+        $("lavaInput").placeholder = `A word starting with ${S.letter}`;
+        $("lavaInput").classList.remove("warn");
+        if (meP && meP.alive) $("lavaInput").focus({ preventScroll: true });
+      }
+      const alive = S.players.filter(p => p.alive).length;
+      $("lavaStatus").textContent = meP && meP.spectator ? "You're watching. You'll play next game" : meP && !meP.alive ? "You're out. Watching the rest" : `${alive} ducks still standing`;
+      $("lavaInput").disabled = !(meP && meP.alive);
+      // (re)build the columns only when the line-up changes
+      const sig = S.players.map(p => p.id + (p.alive ? "1" : "0")).join(",");
+      if (sig !== lavaCols) {
+        lavaCols = sig;
+        $("towers").innerHTML = S.players.map(p => `<div class="col ${p.id === me ? "mine" : ""} ${p.alive ? "" : "out"}" data-id="${esc(p.id)}"><div class="tower"></div><div class="perch"><div class="say" hidden></div><div class="nm">${esc(p.name)}</div><div class="av">${duckSVG(p.duck)}</div><div class="gap"></div></div></div>`).join("");
+      }
+      if (!lavaRAF) lavaRAF = requestAnimationFrame(lavaFrame);
+    }
+    function lavaFrame() {
+      lavaRAF = null;
+      if (!S || S.phase !== "lava") return;
+      const level = lavaLevel(), H = $("scene").clientHeight || 400;
+      const standing = S.players.filter(p => p.alive);
+      const top = Math.max(level + 6, ...(standing.length ? standing : S.players).map(p => (p.h || 0)));
+      // camera: lava near the bottom, the highest duck near the top; eased so it doesn't jump
+      const want = { lo: level - 3, hi: top + 2 };
+      if (!cam) cam = want; else { cam.lo += (want.lo - cam.lo) * .12; cam.hi += (want.hi - cam.hi) * .12; }
+      const ppb = Math.min((H - 124) / Math.max(1, cam.hi - cam.lo), H / 22); // pixels per brick
+      const y = b => (b - cam.lo) * ppb;
+      $("lavaPool").style.height = `${Math.max(0, y(level))}px`;
+      for (const col of $("towers").children) {
+        const p = S.players.find(x => x.id === col.dataset.id); if (!p) continue;
+        const h = p.h || 0, ty = Math.max(0, y(h));
+        const tower = col.firstElementChild, perch = col.lastElementChild;
+        tower.style.height = `${ty}px`;
+        tower.style.backgroundSize = `100% ${ppb}px`;
+        tower.style.backgroundPosition = `0 ${(-cam.lo % 1) * ppb}px`;
+        perch.style.bottom = `${ty}px`;
+        const gap = h - level, g = perch.querySelector(".gap");
+        g.textContent = p.alive ? `${gap >= 0 ? "+" : ""}${gap.toFixed(1)}` : p.spectator ? "watching" : "out";
+        g.classList.toggle("hot", p.alive && gap < 6);
+        const say = perch.querySelector(".say"), lw = p.lastWord;
+        const fresh = lw && now() - lw.at < 2600;
+        say.hidden = !fresh;
+        if (fresh && say.dataset.at !== String(lw.at)) { say.dataset.at = String(lw.at); say.innerHTML = `${esc(lw.word)} <b>+${lw.bricks}</b>`; }
+      }
+      lavaRAF = requestAnimationFrame(lavaFrame);
+    }
+    $("lavaInput").addEventListener("input", () => {
+      if (!S || S.phase !== "lava") return;
+      const err = liveWordError($("lavaInput").value, S.letter, [], S.said);
+      $("lavaInput").classList.toggle("warn", !!err);
+      $("lavaMsg").textContent = err || ""; $("lavaMsg").classList.remove("ok");
+    });
+    $("lavaForm").onsubmit = async e => {
+      e.preventDefault();
+      if (!S || S.phase !== "lava" || lavaPending) return;
+      const inp = $("lavaInput"), w = normalize(inp.value);
+      const err = basicWordError(w, S.letter, [], S.said);
+      const say = (t, ok) => { $("lavaMsg").textContent = t; $("lavaMsg").classList.toggle("ok", !!ok); };
+      if (err) { say(err); sfx.bad(); return; }
+      lavaPending = true; inp.value = ""; say("Checking…", true);
+      const fail = await act({ type: "lavaword", word: w });
+      lavaPending = false;
+      if (fail) { say(fail); sfx.bad(); inp.value = w; inp.select(); }
+      else { const n = w.length + (w.length >= 10 ? 5 : w.length >= 7 ? 2 : 0); say(`+${n} bricks!`, true); sfx.pop(); }
+    };
 
     // Send what I'm typing so others can watch, at most ~12 times a second.
     let typeTimer = null, lastSentAt = 0, lastSent = "";

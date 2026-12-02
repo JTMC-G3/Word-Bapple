@@ -206,7 +206,7 @@ function createRoom(hostName, duck, isOwner) {
   const code = newCode();
   const room = {
     code, hostId: null, phase: "lobby", createdAt: Date.now(), touched: Date.now(),
-    settings: { time: 8, lives: 3, speedUp: true, skipHard: false, startLetter: "random", inOrder: false, everyWord: false, autocorrect: true },
+    settings: { mode: "classic", time: 8, lives: 3, speedUp: true, skipHard: false, startLetter: "random", inOrder: false, everyWord: false, autocorrect: true },
     players: [], letterIdx: 0, round: 1, turn: 0, turnLen: 8, turnSeq: 0, deadline: 0,
     used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0,
     tokens: new Map(), streams: new Map(), timer: null, checking: false
@@ -237,8 +237,10 @@ function startIndex(s) {
 }
 // Letters are dealt from a shuffled deck: every letter comes up once before any
 // repeats, a new deck is shuffled when it runs out, and never the same letter twice in a row.
+// Lava mode always skips Q, X and Z (everyone types at once, so hard letters would stall the game).
+const skipsHard = room => !!(room.settings.skipHard || room.settings.mode === "lava");
 function drawLetter(room) {
-  const n = letterList(room.settings.skipHard).length;
+  const n = letterList(skipsHard(room)).length;
   const cur = room.letterIdx % n;
   if (!room.deck || !room.deck.length) {
     room.deck = [...Array(n).keys()].filter(i => i !== cur);
@@ -248,15 +250,16 @@ function drawLetter(room) {
 }
 // The letter for the next round: A-to-Z order only if the host turned it on.
 const nextRoundLetter = room => (room.settings.inOrder && !room.settings.everyWord) ? room.letterIdx + 1 : drawLetter(room);
-const letter = room => { const ls = letterList(room.settings.skipHard); return ls[room.letterIdx % ls.length]; };
+const letter = room => { const ls = letterList(skipsHard(room)); return ls[room.letterIdx % ls.length]; };
 
 function publicState(room) {
   return {
     code: room.code, hostId: room.hostId, phase: room.phase, settings: room.settings,
-    players: room.players.map(({ token, owner, ...p }) => p),
+    players: room.players.map(({ token, owner, checking, ...p }) => p),
     letter: letter(room),
     round: room.round, turn: room.turn, turnLen: room.turnLen, turnSeq: room.turnSeq, deadline: room.deadline,
     used: room.used, said: room.said, lastWord: room.lastWord, out: room.out, winner: room.winner, totalWords: room.totalWords,
+    lava: room.lava || null, lavaStart: room.lavaStart || 0,
     serverNow: Date.now()
   };
 }
@@ -281,8 +284,65 @@ function startIntro(room) {
   room.phase = "intro";
   room.used = []; room.lastWord = null; room.turnLen = room.settings.time;
   room.deadline = Date.now() + INTRO_MS;
-  setTimer(room, INTRO_MS, () => startTurn(room, true));
+  setTimer(room, INTRO_MS, () => room.settings.mode === "lava" ? startLava(room) : startTurn(room, true));
   broadcast(room);
+}
+
+/* ---------------- lava mode ----------------
+   Fixed rules: everyone types at the same time on one letter. Every real word stacks
+   bricks under your duck (1 per letter, +2 for 7-9 letters, +5 for 10+). The lava starts
+   20 bricks below everyone and rises about 1 brick a second, a little faster all the time,
+   so standing still gets you caught in about 20 seconds. Whoever the lava catches is out,
+   and then the letter changes. Last duck standing wins. Words can't be repeated all game. */
+const LAVA = { start: 20, speed0: 1, accel: 1 / 45, tickMs: 200, syncMs: 1000 };
+const bricksFor = w => w.length + (w.length >= 10 ? 5 : w.length >= 7 ? 2 : 0);
+function startLava(room) {
+  room.phase = "lava";
+  room.lavaStart = Date.now();
+  room.lava = { level: 0, speed: LAVA.speed0, at: room.lavaStart };
+  room.lastSync = 0;
+  clearInterval(room.lavaTimer);
+  room.lavaTimer = setInterval(() => lavaTick(room), LAVA.tickMs);
+  broadcast(room);
+}
+function lavaTick(room) {
+  if (room.phase !== "lava") return clearInterval(room.lavaTimer);
+  const now = Date.now(), L = room.lava;
+  const speed = LAVA.speed0 + ((now - room.lavaStart) / 1000) * LAVA.accel;
+  L.level += speed * (now - L.at) / 1000; L.speed = speed; L.at = now;
+  const caught = room.players.filter(p => p.alive && p.h <= L.level);
+  if (caught.length) {
+    for (const p of caught) { p.alive = false; emit(room, "lavaOut", { id: p.id, name: p.name, letter: letter(room) }); }
+    const left = room.players.filter(p => p.alive);
+    if (left.length <= 1) {
+      clearInterval(room.lavaTimer);
+      room.phase = "win";
+      // if the last ducks fell in together, the highest one wins
+      room.winner = left[0] ? left[0].id : caught.slice().sort((a, b) => b.h - a.h)[0].id;
+      return broadcast(room);
+    }
+    room.letterIdx = drawLetter(room); room.round++; // someone's out: new letter
+    return broadcast(room);
+  }
+  if (now - room.lastSync >= LAVA.syncMs) { room.lastSync = now; broadcast(room); }
+}
+async function lavaWord(room, p, raw) {
+  if (room.phase !== "lava") return "The lava isn't rising right now.";
+  if (!p.alive) return "You're out. Watch the others!";
+  if (p.checking) return "Checking your last word…";
+  p.checking = true;
+  let j;
+  try { j = await judgeWord(raw, { letter: letter(room), said: room.said, autocorrect: room.settings.autocorrect !== false }); }
+  finally { p.checking = false; }
+  if (room.phase !== "lava" || !p.alive) return "Too late, the lava got you!";
+  if (j.error) return j.error;
+  if (room.said.includes(j.word)) return `"${j.word}" was already said!`;
+  const bricks = bricksFor(j.word);
+  room.said.push(j.word);
+  p.h += bricks; p.words++; room.totalWords++;
+  p.lastWord = { word: j.word, bricks, from: j.from, at: Date.now() };
+  broadcast(room);
+  return null;
 }
 
 function startTurn(room, fresh) {
@@ -337,7 +397,7 @@ function removePlayer(room, id) {
   room.streams.delete(id);
   recolor(room);
   if (room.hostId === id) room.hostId = (room.players.find(x => x.connected) || room.players[0] || {}).id || null;
-  if (!room.players.length) { clearTimeout(room.timer); rooms.delete(room.code); return; }
+  if (!room.players.length) { clearTimeout(room.timer); clearInterval(room.lavaTimer); rooms.delete(room.code); return; }
   broadcast(room);
 }
 
@@ -363,6 +423,7 @@ async function act(room, p, body) {
       if (typeof s.everyWord === "boolean") room.settings.everyWord = s.everyWord;
       if (typeof s.inOrder === "boolean") room.settings.inOrder = s.inOrder;
       if (typeof s.autocorrect === "boolean") room.settings.autocorrect = s.autocorrect;
+      if (s.mode === "classic" || s.mode === "lava") room.settings.mode = s.mode;
       broadcast(room); return null;
     }
     case "kick": {
@@ -375,8 +436,9 @@ async function act(room, p, body) {
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
       if (room.players.length < 2) return "You need at least 2 players.";
       for (const x of room.players.slice(MAX_PLAYERS)) removePlayer(room, x.id);
-      room.players.forEach(x => { x.alive = true; x.words = 0; x.lives = room.settings.lives; delete x.spectator; });
-      Object.assign(room, { deck: [], letterIdx: startIndex(room.settings), round: 1, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
+      room.players.forEach(x => { x.alive = true; x.words = 0; x.lives = room.settings.lives; x.h = LAVA.start; x.lastWord = null; delete x.spectator; });
+      const lavaMode = room.settings.mode === "lava";
+      Object.assign(room, { deck: [], letterIdx: lavaMode ? crypto.randomInt(letterList(true).length) : startIndex(room.settings), round: 1, lava: null, turn: 0, used: [], said: [], lastWord: null, out: null, winner: null, totalWords: 0 });
       startIntro(room); return null;
     }
     case "duck": {
@@ -390,6 +452,7 @@ async function act(room, p, body) {
       emit(room, "typing", { id: p.id, seq: room.turnSeq, text: String(body.text || "").slice(0, 30) });
       return null;
     }
+    case "lavaword": return lavaWord(room, p, body.word);
     case "word": {
       if (room.phase !== "play" || room.players[room.turn].id !== p.id) return "It's not your turn.";
       if (room.checking) return "Checking your last word…";
@@ -426,7 +489,7 @@ async function act(room, p, body) {
     }
     case "again": {
       if (!isHost || room.phase !== "win") return "Only the host can start a new game.";
-      clearTimeout(room.timer);
+      clearTimeout(room.timer); clearInterval(room.lavaTimer); room.lava = null;
       for (const x of room.players.filter(x => !x.connected)) removePlayer(room, x.id);
       room.players.forEach(x => { x.alive = true; x.words = 0; delete x.spectator; });
       Object.assign(room, { phase: "lobby", used: [], said: [], lastWord: null, out: null, winner: null, createdAt: Date.now() });
@@ -675,7 +738,7 @@ const server = http.createServer(async (req, res) => {
 
 // Forget rooms nobody has touched for 3 hours.
 setInterval(() => {
-  for (const [code, r] of rooms) if (Date.now() - r.touched > 3 * 3600e3 && !r.streams.size) { clearTimeout(r.timer); rooms.delete(code); }
+  for (const [code, r] of rooms) if (Date.now() - r.touched > 3 * 3600e3 && !r.streams.size) { clearTimeout(r.timer); clearInterval(r.lavaTimer); rooms.delete(code); }
 }, 600e3).unref();
 
 if (require.main === module) server.listen(PORT, () => console.log(`Word Quackle running on http://localhost:${PORT}`));
